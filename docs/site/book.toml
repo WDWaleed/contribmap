@@ -8,7 +8,7 @@
 
 [book]
 title = "contribmap"
-description = "Check a commit-art plan against the GitHub contribution graph"
+description = "Check whether your GitHub contribution graph art is landing: compares GitHub's contribution calendar with your local git clones — unpushed, unmerged, future-dated commits — against a plan of text days. Read-only CLI and local web UI."
 src = "src"
 language = "en"
 

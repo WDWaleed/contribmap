@@ -1,0 +1,73 @@
+# contribmap
+
+> Check whether your GitHub contribution graph art is landing: compares GitHub's contribution calendar with your local git clones — unpushed, unmerged, future-dated commits — against a plan of text days. Read-only CLI and local web UI.
+
+contribmap is a Rust command-line tool and a local web interface (served on 127.0.0.1) that checks a commit-art plan against the GitHub contribution graph. A plan file lists the days that should draw a glyph (text days) and, in its CSV form, background days with a planned level. The tool reads GitHub's contribution calendar and a read-only scan of your local git clones, and reports for each planned day: what GitHub counted, what your clones hold that GitHub has not counted yet (unpushed, unmerged, future-dated commits), and whether the day reaches its target count and its level.
+
+Use it when you have a commit-art plan (for any year, any chart) and want to know whether each planned day is landing — before a push, in a pre-push hook, or in CI. It is not a commit generator: it never creates, rewrites or pushes commits and never edits the plan file. It does not guarantee a GitHub level from a count; it reports the count (target) and the level separately.
+
+Key facts:
+
+- Commands: `init`, `status`, `plan`, `day`, `text-days`, `graph`, `check`, `serve`, `export`, `calibrate`, `cache`, `discover`, `scan`, `repos`, `distribution`, `reconcile`, `calendar`, `github verify`, `completions`, `manpage`.
+- `check` exit codes: 0 nothing critical; 1 runtime error; 2 usage or configuration error; 3 a definite critical finding (or a warning with `--strict`); 4 a decision resting on degraded input, or a required GitHub layer that was unavailable.
+- GitHub access is GraphQL to `api.github.com` only. With `source = "local"` the tool makes no network requests.
+- Every number carries a provenance class (`github`, `local`, `projection`, `derived`, `config`, `meta`); a projection is never presented as a count.
+- Configuration is TOML (`contribmap.toml`); the year, plan path and target are configuration, so any plan for any year is read the same way.
+
+## Getting started
+
+- [Introduction](https://wdwaleed.github.io/contribmap/): what contribmap is, the problem it solves, the two layers, and what it does not do.
+- [Install](https://wdwaleed.github.io/contribmap/getting-started/install.html): requirements, building from source, prebuilt release archives, putting the binary on PATH, completions and the man page.
+- [Quick start](https://wdwaleed.github.io/contribmap/getting-started/quick-start.html): one configuration, a token, then status, graph, check and serve.
+- [Your first plan](https://wdwaleed.github.io/contribmap/getting-started/first-plan.html): the plan file format, a worked plan, the target, and what check exits with.
+
+## Concepts
+
+- [The two layers](https://wdwaleed.github.io/contribmap/concepts/the-two-layers.html): GitHub's actual calendar versus a read-only scan of local clones, and why a projection exists.
+- [What counts as a contribution](https://wdwaleed.github.io/contribmap/concepts/what-counts.html): GitHub's counting rules, the four eligibility conditions, squash merges and attribution limits.
+- [Text days and the plan file](https://wdwaleed.github.io/contribmap/concepts/text-days-and-plans.html): text, background and unplanned days; the target; owed; stray days; plan validation.
+- [The projection model](https://wdwaleed.github.io/contribmap/concepts/projection-model.html): how a projected day gets its level, calibration and its fits, when the model refuses to claim.
+- [Provenance](https://wdwaleed.github.io/contribmap/concepts/provenance.html): the six provenance classes and how the JSON carries them.
+- [Completeness](https://wdwaleed.github.io/contribmap/concepts/completeness.html): complete, truncated, shallow, unknown; degraded inputs and what check does with them.
+- [Levels and palettes](https://wdwaleed.github.io/contribmap/concepts/levels-and-palettes.html): GitHub's five levels, the palette, dark and light, reading the terminal grid.
+- [Caches and staleness](https://wdwaleed.github.io/contribmap/concepts/caches-and-staleness.html): the API, scan and discovery caches, lifetimes, stale, cache info and clear.
+
+## Guides
+
+- [The web interface](https://wdwaleed.github.io/contribmap/guides/web-interface.html): starting serve, the graph and its four views, the controls, the day drawer, the panels.
+- [Using it from other projects](https://wdwaleed.github.io/contribmap/guides/using-from-other-projects.html): one shared configuration and the loop around each push.
+- [Your own plan](https://wdwaleed.github.io/contribmap/guides/your-own-plan.html): nothing is tied to one chart; three worked plans for another year, lettering and a plain schedule.
+- [Many repositories](https://wdwaleed.github.io/contribmap/guides/many-repositories.html): roots, depth, discovery, ignored e-mails, repositories GitHub knows but you have not cloned.
+- [Redaction](https://wdwaleed.github.io/contribmap/guides/redaction.html): what --redact hashes and what it cannot hide.
+- [Automation and check](https://wdwaleed.github.io/contribmap/guides/automation.html): check in scripts, hooks and CI, the exit codes, a pre-push hook.
+- [Exporting reports](https://wdwaleed.github.io/contribmap/guides/exporting.html): export as JSON or CSV, the JSON shape, the CSV columns.
+- [Calibrating the model](https://wdwaleed.github.io/contribmap/guides/calibrating.html): what calibrate measures, reading the fits, when to switch models.
+- [Refreshing and caching](https://wdwaleed.github.io/contribmap/guides/refreshing-and-caching.html): refresh versus rescan, when a refresh is refused, cache lifetimes.
+- [Troubleshooting](https://wdwaleed.github.io/contribmap/guides/troubleshooting.html): symptom, cause and fix for token errors, empty graphs, plan errors, stale figures.
+
+## Reference
+
+- [CLI reference](https://wdwaleed.github.io/contribmap/reference/cli.html): every command, flag and value, generated from the binary; exit codes and environment variables.
+- [Configuration](https://wdwaleed.github.io/contribmap/reference/configuration.html): every key with type, default, example and validation.
+- [HTTP API](https://wdwaleed.github.io/contribmap/reference/api.html): the local API routes, query parameters, error envelope and token header.
+- [Plan file syntax](https://wdwaleed.github.io/contribmap/reference/plan-file.html): the day list and CSV grammar, validation rules and every error.
+- [Output formats](https://wdwaleed.github.io/contribmap/reference/output-formats.html): the JSON report, Stat and provenance, CSV columns.
+- [Man page and completions](https://wdwaleed.github.io/contribmap/reference/man-and-completions.html): installing and regenerating both.
+
+## Under the hood
+
+- [Architecture](https://wdwaleed.github.io/contribmap/under-the-hood/architecture.html): the crates, the pipeline, one report for every surface, the embedded UI.
+- [Threat model](https://wdwaleed.github.io/contribmap/under-the-hood/threat-model.html): what the tool protects against and what it does not.
+- [Performance](https://wdwaleed.github.io/contribmap/under-the-hood/performance.html): measured numbers and how to reproduce them.
+- [GitHub verification](https://wdwaleed.github.io/contribmap/under-the-hood/github-verification.html): the live API verification report and the experiments behind the rules.
+- [Design principles](https://wdwaleed.github.io/contribmap/under-the-hood/design-principles.html): the honesty rules, read-only by default, the privacy statement, the fixed decisions.
+
+## Project
+
+- [FAQ](https://wdwaleed.github.io/contribmap/faq.html): how GitHub counts contributions, actual and projected, eligibility, completeness, calibration.
+- [Changelog](https://wdwaleed.github.io/contribmap/changelog.html): every release.
+- [Contributing](https://wdwaleed.github.io/contribmap/contributing.html): the gates, the test suites, regenerating generated files.
+
+## Optional
+
+- [Source repository](https://github.com/WDWaleed/contribmap): the code, issues and releases.
