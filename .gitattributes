@@ -6,6 +6,17 @@
 *.md text eol=lf
 *.toml text eol=lf
 *.rs text eol=lf
+
+# The web sources are checked by Prettier, whose default endOfLine is `lf`. A
+# Windows checkout with `* text=auto` and `core.eol=native` gave them CRLF, so
+# `prettier --check .` failed on every file there; these pin the checkout to LF.
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+
 tests/golden/** text eol=lf
 tests/fixtures/** text eol=lf
 
