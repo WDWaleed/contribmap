@@ -2,12 +2,19 @@
  * The controls: what the page is showing, and what it is asking the server for.
  *
  * The two halves are visually distinct because they behave differently. View
- * mode and the letter overlay change the drawing and nothing else. Target,
- * source, includes, merges, model and year are *requests*: the server holds one
- * pipeline built at start-up, so it checks them against what it loaded and
- * refuses a different value (D19). The refusal is shown, never swallowed — a
- * control that silently does nothing is worse than one that explains itself.
+ * mode and the letter overlay change the drawing and nothing else — they never
+ * leave the browser. Target, source, includes, merges, model and year are
+ * *requests*: the server holds one pipeline built at start-up, so it checks
+ * them against what it loaded and refuses a different value (D19). The refusal
+ * is shown, never swallowed — a control that silently does nothing is worse
+ * than one that explains itself.
+ *
+ * U3 of the web UI overhaul (style_guide.md §6.3–6.5): one card, a View row on
+ * top and a Data group below a hairline, a four-column grid for the fields, and
+ * the two write actions on their own row.
  */
+
+import type { ReactNode } from 'react'
 
 import type { EffectiveConfig } from '../api/types'
 import {
@@ -20,6 +27,11 @@ import {
     type ViewMode,
     type ViewState,
 } from '../lib/view'
+import { ChevronDownIcon, RefreshIcon, RescanIcon } from './icons'
+import { Button } from './ui/Button'
+import { CONTROL_CLASS } from './ui/control'
+import { Field } from './ui/Field'
+import { Segmented, type SegmentedOption } from './ui/Segmented'
 
 /** What the controls need. */
 export interface ControlsProps {
@@ -35,8 +47,43 @@ export interface ControlsProps {
 /** The level models the command line accepts. */
 const MODELS = ['active_day_quartiles', 'quarters_of_max'] as const
 
-const FIELD = 'rounded border border-edge bg-surface px-2 py-1 text-sm'
-const LABEL = 'text-xs uppercase tracking-wide text-muted'
+const LABEL = 'text-[11px] font-semibold tracking-[0.08em] text-muted uppercase'
+
+const CHECKBOX = 'size-4 accent-accent'
+
+const MODE_OPTIONS: readonly SegmentedOption<ViewMode>[] = VIEW_MODES.map((mode) => ({
+    value: mode,
+    label: mode,
+}))
+
+/** A select with the chevron drawn the same way in every theme. */
+function Select({
+    value,
+    onChange,
+    children,
+}: {
+    value: string | number
+    onChange: (value: string) => void
+    children: ReactNode
+}) {
+    return (
+        <span className="relative flex items-center">
+            <select
+                className={`${CONTROL_CLASS} w-full appearance-none pr-8`}
+                value={value}
+                onChange={(event) => {
+                    onChange(event.target.value)
+                }}
+            >
+                {children}
+            </select>
+            <ChevronDownIcon
+                size={14}
+                className="pointer-events-none absolute right-2.5 text-muted"
+            />
+        </span>
+    )
+}
 
 /** The controls. */
 export function Controls({
@@ -61,187 +108,173 @@ export function Controls({
         override({ include: on ? [...current, term] : current })
     }
 
+    const fitHint =
+        fit?.historical_fit === undefined
+            ? 'no calibration'
+            : `fit ${fit.historical_fit.toFixed(2)} historical · ${
+                  fit.holdout_fit === undefined ? '—' : fit.holdout_fit.toFixed(2)
+              } holdout (${String(fit.n_historical)} days)`
+
     return (
         <section
             aria-label="Controls"
-            className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded border border-edge bg-surface/60 px-3 py-2"
+            className="flex flex-col rounded-card border border-edge bg-surface p-4 shadow-card"
         >
-            <div className="flex flex-col gap-1">
-                <span className={LABEL}>View</span>
-                <div className="flex overflow-hidden rounded border border-edge" role="group">
-                    {VIEW_MODES.map((mode: ViewMode) => (
-                        <button
-                            key={mode}
-                            type="button"
-                            aria-pressed={view.mode === mode}
-                            className={`px-2 py-1 text-sm ${
-                                view.mode === mode ? 'bg-accent text-white' : 'hover:bg-surface'
-                            }`}
-                            onClick={() => {
-                                onChange({ ...view, mode })
-                            }}
-                        >
-                            {mode}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            <label className="flex flex-col gap-1">
-                <span className={LABEL}>target contributions per text day</span>
-                <span className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <span className={LABEL}>view</span>
+                <Segmented
+                    label="view mode"
+                    options={MODE_OPTIONS}
+                    value={view.mode}
+                    onChange={(mode) => {
+                        onChange({ ...view, mode })
+                    }}
+                />
+                <label className="flex items-center gap-2 text-sm text-ink-2">
                     <input
-                        className={`${FIELD} w-16`}
-                        type="number"
-                        min={1}
-                        value={shown.target}
+                        type="checkbox"
+                        className={CHECKBOX}
+                        checked={view.letters}
                         onChange={(event) => {
-                            const next = Number(event.target.value)
-                            if (Number.isFinite(next) && next >= 1) {
-                                override({ target: Math.round(next) })
-                            }
+                            onChange({ ...view, letters: event.target.checked })
                         }}
                     />
-                    {[7, 12].map((preset) => (
-                        <button
-                            key={preset}
-                            type="button"
-                            aria-pressed={shown.target === preset}
-                            className={`rounded border border-edge px-2 py-1 text-sm ${
-                                shown.target === preset
-                                    ? 'bg-accent text-white'
-                                    : 'hover:bg-surface'
-                            }`}
-                            onClick={() => {
-                                override({ target: preset })
-                            }}
-                        >
-                            {preset}
-                        </button>
-                    ))}
+                    letters on text days
+                </label>
+                <span className="ml-auto text-xs text-muted">
+                    drawn in the browser, no request
                 </span>
-            </label>
+            </div>
 
-            <label className="flex flex-col gap-1">
-                <span className={LABEL}>layers</span>
-                <select
-                    className={FIELD}
-                    value={shown.source}
-                    onChange={(event) => {
-                        const source = SOURCE_MODES.find((mode) => mode === event.target.value)
-                        if (source !== undefined) {
-                            override({ source })
-                        }
-                    }}
-                >
-                    {SOURCE_MODES.map((source) => (
-                        <option key={source} value={source}>
-                            {source === 'both'
-                                ? 'GitHub + local'
-                                : source === 'github'
-                                  ? 'GitHub only'
-                                  : 'local only'}
-                        </option>
-                    ))}
-                </select>
-            </label>
+            <div className="mt-3 flex flex-col gap-3 border-t border-edge pt-3">
+                <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
+                    <span className={LABEL}>data</span>
+                    changing these asks the server; it answers or refuses
+                </p>
 
-            <fieldset className="flex flex-col gap-1 border-0 p-0">
-                <legend className={LABEL}>projection includes</legend>
-                <span className="flex flex-wrap gap-3 text-sm">
-                    {INCLUDE_TERMS.map((term) => (
-                        <label key={term} className="flex items-center gap-1">
+                <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <Field label="target contributions per text day">
+                        <span className="flex items-center gap-1.5">
                             <input
-                                type="checkbox"
-                                checked={shown.include.includes(term)}
+                                className={`${CONTROL_CLASS} w-16 tabular-nums`}
+                                type="number"
+                                min={1}
+                                value={shown.target}
                                 onChange={(event) => {
-                                    toggleTerm(term, event.target.checked)
+                                    const next = Number(event.target.value)
+                                    if (Number.isFinite(next) && next >= 1) {
+                                        override({ target: Math.round(next) })
+                                    }
                                 }}
                             />
-                            {term.replace('_', ' ')}
-                        </label>
-                    ))}
-                </span>
-            </fieldset>
+                            {[7, 12].map((preset) => (
+                                <Button
+                                    key={preset}
+                                    size="sm"
+                                    aria-pressed={shown.target === preset}
+                                    onClick={() => {
+                                        override({ target: preset })
+                                    }}
+                                >
+                                    {preset}
+                                </Button>
+                            ))}
+                        </span>
+                    </Field>
 
-            <label className="flex flex-col gap-1">
-                <span className={LABEL}>level model</span>
-                <select
-                    className={FIELD}
-                    value={shown.model}
-                    onChange={(event) => {
-                        override({ model: event.target.value })
-                    }}
-                >
-                    {MODELS.map((model) => (
-                        <option key={model} value={model}>
-                            {model}
-                        </option>
-                    ))}
-                </select>
-                <span className="text-xs text-muted">
-                    {fit?.historical_fit === undefined
-                        ? 'no calibration'
-                        : `fit ${fit.historical_fit.toFixed(2)} historical · ${
-                              fit.holdout_fit === undefined ? '—' : fit.holdout_fit.toFixed(2)
-                          } holdout (${String(fit.n_historical)} days)`}
-                </span>
-            </label>
+                    <Field label="layers">
+                        <Select
+                            value={shown.source}
+                            onChange={(value) => {
+                                const source = SOURCE_MODES.find((mode) => mode === value)
+                                if (source !== undefined) {
+                                    override({ source })
+                                }
+                            }}
+                        >
+                            {SOURCE_MODES.map((source) => (
+                                <option key={source} value={source}>
+                                    {source === 'both'
+                                        ? 'GitHub + local'
+                                        : source === 'github'
+                                          ? 'GitHub only'
+                                          : 'local only'}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
 
-            <label className="flex flex-col gap-1">
-                <span className={LABEL}>year</span>
-                <input
-                    className={`${FIELD} w-20`}
-                    type="number"
-                    value={shown.year}
-                    onChange={(event) => {
-                        const next = Number(event.target.value)
-                        if (Number.isFinite(next) && next > 1970) {
-                            override({ year: Math.round(next) })
-                        }
-                    }}
-                />
-            </label>
+                    <fieldset className="flex flex-col gap-1 border-0 p-0">
+                        <legend className={LABEL}>projection includes</legend>
+                        <span className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
+                            {INCLUDE_TERMS.map((term) => (
+                                <label key={term} className="flex items-center gap-1.5">
+                                    <input
+                                        type="checkbox"
+                                        className={CHECKBOX}
+                                        checked={shown.include.includes(term)}
+                                        onChange={(event) => {
+                                            toggleTerm(term, event.target.checked)
+                                        }}
+                                    />
+                                    {term.replace('_', ' ')}
+                                </label>
+                            ))}
+                        </span>
+                    </fieldset>
 
-            <label className="flex items-center gap-1 text-sm">
-                <input
-                    type="checkbox"
-                    checked={shown.merges}
-                    onChange={(event) => {
-                        override({ merges: event.target.checked })
-                    }}
-                />
-                count merges
-            </label>
+                    <Field label="level model" hint={fitHint}>
+                        <Select
+                            value={shown.model}
+                            onChange={(value) => {
+                                override({ model: value })
+                            }}
+                        >
+                            {MODELS.map((model) => (
+                                <option key={model} value={model}>
+                                    {model}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
 
-            <label className="flex items-center gap-1 text-sm">
-                <input
-                    type="checkbox"
-                    checked={view.letters}
-                    onChange={(event) => {
-                        onChange({ ...view, letters: event.target.checked })
-                    }}
-                />
-                letters on text days
-            </label>
+                    <Field label="year">
+                        <input
+                            className={`${CONTROL_CLASS} w-24 tabular-nums`}
+                            type="number"
+                            value={shown.year}
+                            onChange={(event) => {
+                                const next = Number(event.target.value)
+                                if (Number.isFinite(next) && next > 1970) {
+                                    override({ year: Math.round(next) })
+                                }
+                            }}
+                        />
+                    </Field>
 
-            <div className="ml-auto flex items-center gap-2">
-                <button
-                    type="button"
-                    className="rounded border border-edge px-2 py-1 text-sm hover:bg-surface disabled:opacity-50"
-                    onClick={onRefresh}
-                    disabled={refreshing || rescanning}
-                >
-                    {refreshing ? 'refreshing…' : 'refresh from GitHub'}
-                </button>
-                <button
-                    type="button"
-                    className="rounded border border-edge px-2 py-1 text-sm hover:bg-surface disabled:opacity-50"
-                    onClick={onRescan}
-                    disabled={refreshing || rescanning}
-                >
-                    {rescanning ? 'rescanning…' : 'rescan'}
-                </button>
+                    <label className="flex h-8 items-center gap-2 self-end text-sm text-ink-2">
+                        <input
+                            type="checkbox"
+                            className={CHECKBOX}
+                            checked={shown.merges}
+                            onChange={(event) => {
+                                override({ merges: event.target.checked })
+                            }}
+                        />
+                        count merges
+                    </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-edge pt-3">
+                    <Button onClick={onRefresh} disabled={refreshing || rescanning}>
+                        <RefreshIcon size={14} />
+                        {refreshing ? 'refreshing…' : 'refresh from GitHub'}
+                    </Button>
+                    <Button onClick={onRescan} disabled={refreshing || rescanning}>
+                        <RescanIcon size={14} />
+                        {rescanning ? 'rescanning…' : 'rescan'}
+                    </Button>
+                </div>
             </div>
         </section>
     )
