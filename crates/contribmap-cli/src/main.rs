@@ -24,6 +24,10 @@ enum Failure {
     Config(ConfigError),
     /// GitHub could not be reached, or refused the token.
     Github(GithubError),
+    /// GitHub could not be reached and the local fallback is not allowed (exit
+    /// 4). The message carries the instruction; this is the "and instructions"
+    /// half of D16.
+    GithubUnavailable(String),
     /// A file the run was asked to write could not be written.
     Write(String, String),
     /// The plan could not be read (exit 2).
@@ -39,7 +43,7 @@ impl Failure {
     fn exit_code(&self) -> u8 {
         match self {
             Failure::Config(_) | Failure::Plan(_) => 2,
-            Failure::Github(_) | Failure::Degraded(_) => 4,
+            Failure::Github(_) | Failure::GithubUnavailable(_) | Failure::Degraded(_) => 4,
             Failure::Write(..) | Failure::Server(_) => 1,
         }
     }
@@ -52,6 +56,13 @@ impl std::fmt::Display for Failure {
             Failure::Plan(error) => write!(formatter, "{error}"),
             Failure::Server(error) => write!(formatter, "{error}"),
             Failure::Github(error) => write!(formatter, "{error}"),
+            Failure::GithubUnavailable(error) => write!(
+                formatter,
+                "{error}\n\
+                 the run asked for both layers and got neither answer in full. \
+                 Run with a working token, or add `allow_local_fallback = true` \
+                 to contribmap.toml to report local commits only"
+            ),
             Failure::Write(path, error) => write!(formatter, "cannot write {path}: {error}"),
             Failure::Degraded(message) => write!(formatter, "{message}"),
         }

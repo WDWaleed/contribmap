@@ -66,6 +66,12 @@ pub enum Error {
     /// GitHub could not be reached, or refused the token.
     #[error("{0}")]
     Github(#[from] GithubError),
+    /// GitHub could not be reached and the configuration does not allow the
+    /// local fallback (D16). Distinct from [`Error::Github`] only so a caller can
+    /// add the instruction — what to do next — without having to guess why the
+    /// run stopped. It carries the same exit code.
+    #[error("{error}")]
+    GithubUnavailable { error: GithubError },
     /// The run completed but cannot do its job (D23).
     #[error("{0}")]
     Degraded(String),
@@ -122,6 +128,18 @@ struct Layers {
 }
 
 impl Layers {
+    /// No GitHub figures at all — the state a degraded run keeps.
+    fn empty() -> Self {
+        Self {
+            actual: None,
+            breakdown: None,
+            repos: None,
+            viewer: None,
+            fetched_at: None,
+            api_requests: 0,
+        }
+    }
+
     /// The layers a run already holds, for a rebuild of the other half.
     fn of(run: &Run) -> Self {
         Self {
@@ -136,63 +154,76 @@ impl Layers {
 }
 
 /// Fetches every layer the source asks for.
+///
+/// # Errors
+///
+/// [`Error::Github`] when a layer the source asks for cannot be fetched and the
+/// configuration does not allow the local fallback (D16).
 fn fetch_layers(config: &config::Config, year: i32, options: &Options) -> Result<Layers, Error> {
-    let needs_github = config.source != Source::Local;
-
-    let mut actual = None;
-    let mut breakdown = None;
-    let mut repos = None;
-    let mut viewer = None;
-    let mut fetched_at = None;
-    let mut api_requests = 0_usize;
-
-    if needs_github {
-        let Token { secret, kind, .. } =
-            auth::resolve_from_process(config.github.token_source).map_err(Error::Github)?;
-        let now = Utc::now();
-        let cache = open_api_cache(&secret, options);
-        let client = Client::new(
-            secret,
-            Duration::from_secs(config.github.request_timeout_secs),
-        );
-        let ttl = ttl_for(year, now, &config.github);
-        let cache_options = CacheOptions {
-            cache: cache.as_ref(),
-            now,
-            refresh: options.refresh,
-            ttl,
-            scopes: &[],
-        };
-
-        api_requests += 1;
-        let (identity, scopes) = fetch_identity(&client, &cache_options, kind)?;
-        viewer = Some(identity);
-        let cache_options = CacheOptions {
-            scopes: &scopes,
-            ..cache_options
-        };
-
-        api_requests += 1;
-        let (calendar, _freshness) =
-            calendar::fetch_cached(&client, year, cache_options).map_err(Error::Github)?;
-        fetched_at = Some(calendar.fetched_at);
-        actual = Some(calendar);
-
-        let from = NaiveDate::from_ymd_opt(year, 1, 1).unwrap_or_default();
-        let to = NaiveDate::from_ymd_opt(year, 12, 31).unwrap_or_default();
-        api_requests += 1;
-        let (fetched, _freshness) =
-            repos::breakdown_cached(&client, from, to, cache_options).map_err(Error::Github)?;
-        breakdown = Some(fetched);
-        api_requests += 1;
-        repos = Some(repos::list(&client).map_err(Error::Github)?);
+    if config.source == Source::Local {
+        return Ok(Layers::empty());
     }
+    match fetch_github(config, year, options) {
+        Ok(layers) => Ok(layers),
+        // D16: the fallback is opt-in, and it is only offered when there is a
+        // local half to fall back to. `source = "github"` has none, so a failure
+        // there is still the end of the run. Only a GitHub failure degrades —
+        // a plan or projection error still propagates.
+        Err(Error::Github(_))
+            if config.source == Source::Both && config.github.allow_local_fallback =>
+        {
+            Ok(Layers::empty())
+        }
+        // Asked for both, could not have both, not allowed to answer from one:
+        // the caller is told which, so it can say what to do about it.
+        Err(Error::Github(error)) if config.source == Source::Both => {
+            Err(Error::GithubUnavailable { error })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The GitHub half: the token, then the calendar, breakdown and repository list.
+fn fetch_github(config: &config::Config, year: i32, options: &Options) -> Result<Layers, Error> {
+    let Token { secret, kind, .. } = auth::resolve_from_process(config.github.token_source)?;
+    let now = Utc::now();
+    let cache = open_api_cache(&secret, options);
+    let client = Client::new(
+        secret,
+        Duration::from_secs(config.github.request_timeout_secs),
+    );
+    let ttl = ttl_for(year, now, &config.github);
+    let mut cache_options = CacheOptions {
+        cache: cache.as_ref(),
+        now,
+        refresh: options.refresh,
+        ttl,
+        scopes: &[],
+    };
+
+    let mut api_requests = 1;
+    let (identity, scopes) = fetch_identity(&client, &cache_options, kind)?;
+    cache_options = CacheOptions {
+        scopes: &scopes,
+        ..cache_options
+    };
+
+    api_requests += 1;
+    let (calendar, _freshness) = calendar::fetch_cached(&client, year, cache_options)?;
+    let fetched_at = Some(calendar.fetched_at);
+
+    let from = NaiveDate::from_ymd_opt(year, 1, 1).unwrap_or_default();
+    let to = NaiveDate::from_ymd_opt(year, 12, 31).unwrap_or_default();
+    api_requests += 1;
+    let (fetched, _freshness) = repos::breakdown_cached(&client, from, to, cache_options)?;
+    api_requests += 1;
+    let repos = repos::list(&client)?;
 
     Ok(Layers {
-        actual,
-        breakdown,
-        repos,
-        viewer,
+        actual: Some(calendar),
+        breakdown: Some(fetched),
+        repos: Some(repos),
+        viewer: Some(identity),
         fetched_at,
         api_requests,
     })
@@ -386,6 +417,7 @@ impl Run {
             today,
             include,
             source: config.source,
+            allow_local_fallback: config.github.allow_local_fallback,
             model: model.as_ref(),
             emails: &config.local.emails,
         })

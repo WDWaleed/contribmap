@@ -962,6 +962,7 @@ mod tests {
             today,
             include: ProjectionInclude::default(),
             source: Source::Both,
+            allow_local_fallback: false,
             model: &model,
             emails: &emails,
         })

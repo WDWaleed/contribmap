@@ -464,6 +464,7 @@ mod tests {
             today: date(2027, 6, 1),
             include: ProjectionInclude::default(),
             source: Source::Both,
+            allow_local_fallback: false,
             model: &model,
             emails: &emails,
         })

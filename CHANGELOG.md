@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `allow_local_fallback` now does what D16 says. It was read from the
+  configuration and never used: `build_views` returned `ActualUnavailable`
+  whenever `source = "both"` had no calendar, so the opt-in could not be reached,
+  and a failure to *obtain* a token (the common case — `gh` not on `PATH`) exited
+  before the fallback was even considered. A run that asks for both layers and
+  cannot have them now degrades to commit-only local figures with the
+  `actual_unavailable` banner when the flag is set, and still refuses — with the
+  instruction that says how to continue — when it is not. `source = "github"` is
+  unchanged: there is no local half to fall back to.
+
 ## [0.5.0] - 2027-01-18
 
 The local server. Every number the library computes now has an HTTP face, so a

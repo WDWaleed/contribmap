@@ -128,6 +128,17 @@ fn verify_prints_a_report_and_writes_the_file() {
 fn a_missing_token_exits_four_with_instructions() {
     let dir = TempDir::new().expect("temporary directory");
 
+    // A config in the working directory, so the run cannot pick up a developer's
+    // own configuration from the OS config directory — which is what makes this
+    // test pass on a clean machine and fail on one where `gh` happens to be
+    // logged in. `token_source = "env"` with the variable removed is the only
+    // state that must fail.
+    std::fs::write(
+        dir.path().join("contribmap.toml"),
+        "source = \"github\"\nyear = 2027\n\n[github]\ntoken_source = \"env\"\n",
+    )
+    .expect("a config");
+
     let assert = Command::cargo_bin("contribmap")
         .expect("the binary")
         .current_dir(dir.path())

@@ -61,6 +61,8 @@ fn failure(error: Error) -> Failure {
     match error {
         Error::Plan(message) => Failure::Plan(message),
         Error::Github(error) => Failure::Github(error),
+        // Same exit code and the same cause; the message carries the way out.
+        Error::GithubUnavailable { error } => Failure::GithubUnavailable(error.to_string()),
         Error::Degraded(message) => Failure::Degraded(message),
     }
 }

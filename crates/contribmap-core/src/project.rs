@@ -143,6 +143,10 @@ pub struct Inputs<'a> {
     pub include: ProjectionInclude,
     /// Which layers the user asked for.
     pub source: Source,
+    /// Whether the configuration lets a missing GitHub layer degrade to local
+    /// only (D16). Opt-in: without it a run that asked for both and cannot reach
+    /// GitHub fails rather than quietly answering a different question.
+    pub allow_local_fallback: bool,
     /// The model that turns a projected count into a level.
     pub model: &'a dyn LevelModel,
     /// The addresses linked to the account, for the identity blocker (D6).
@@ -165,8 +169,8 @@ pub enum ProjectionError {
 ///
 /// # Errors
 ///
-/// [`ProjectionError::ActualUnavailable`] when `source = "both"` and there is no
-/// calendar.
+/// [`ProjectionError::ActualUnavailable`] when `source = "both"`, there is no
+/// calendar, and the configuration does not allow the local fallback.
 pub fn build_views(inputs: &Inputs<'_>) -> Result<YearViews, ProjectionError> {
     let (use_actual, commits_only, actual_unavailable) = match inputs.source {
         Source::Github => (true, false, false),
@@ -174,13 +178,10 @@ pub fn build_views(inputs: &Inputs<'_>) -> Result<YearViews, ProjectionError> {
         Source::Both => match inputs.calendar {
             Some(_) => (true, false, false),
             // D16: the fallback is opt-in, and every output says so.
-            None => (false, true, true),
+            None if inputs.allow_local_fallback => (false, true, true),
+            None => return Err(ProjectionError::ActualUnavailable),
         },
     };
-
-    if inputs.source == Source::Both && inputs.calendar.is_none() {
-        return Err(ProjectionError::ActualUnavailable);
-    }
 
     let grid = YearGrid::new(inputs.plan.year);
     let mut local_by_date: BTreeMap<NaiveDate, Vec<&CommitRecord>> = BTreeMap::new();
@@ -758,6 +759,7 @@ mod tests {
             today,
             include,
             source,
+            allow_local_fallback: false,
             model,
             emails,
         })
@@ -959,12 +961,50 @@ mod tests {
             today: date(2027, 6, 1),
             include: ProjectionInclude::default(),
             source: Source::Both,
+            allow_local_fallback: false,
             model: &model,
             emails: &emails,
         })
         .expect_err("no actual layer");
 
         assert_eq!(error, ProjectionError::ActualUnavailable);
+    }
+
+    #[test]
+    fn both_without_a_calendar_degrades_when_the_fallback_is_allowed() {
+        // D16: the fallback is opt-in. With it, a run that asked for both layers
+        // and cannot reach GitHub answers from the local layer alone and marks
+        // every view — rather than pretending the calendar was empty, or
+        // refusing to answer at all.
+        let scan = scan(vec![
+            commit("a", CommitState::OnRemoteDefaultBranch, 3, false),
+            commit("b", CommitState::Unpushed, 3, false),
+        ]);
+        let emails = vec!["test@example.com".to_string()];
+        let model = model();
+        let plan = plan();
+
+        let views = build_views(&Inputs {
+            plan: &plan,
+            calendar: None,
+            breakdown: None,
+            scan: &scan,
+            matched: &matched(),
+            today: date(2027, 6, 1),
+            include: ProjectionInclude::default(),
+            source: Source::Both,
+            allow_local_fallback: true,
+            model: &model,
+            emails: &emails,
+        })
+        .expect("a degraded projection");
+
+        let day = the_day(&views);
+        assert!(views.actual_unavailable);
+        assert!(views.commits_only);
+        assert!(day.actual.is_none());
+        assert!(day.commits_only);
+        assert_eq!(day.projected_count, 2);
     }
 
     #[test]

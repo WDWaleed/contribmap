@@ -158,7 +158,7 @@ async fn initial_load(
 
     match attempt {
         Ok(run) => Ok((run, None)),
-        Err(pipeline::Error::Github(error)) => {
+        Err(pipeline::Error::Github(error) | pipeline::Error::GithubUnavailable { error }) => {
             // Only the GitHub layer failed: serve the local one, and say so.
             let mut fallback = loaded.clone();
             fallback.config.source = config::Source::Local;
