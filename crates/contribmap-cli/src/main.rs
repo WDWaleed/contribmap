@@ -100,6 +100,7 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
         Some(Command::Scan { fetch }) => commands::scan::run(&cli.global, &loaded, today, *fetch),
         Some(Command::Repos) => commands::repos::run(&cli.global, &loaded, today),
         Some(Command::Cache { command }) => commands::cache::run(&cli.global, command, today),
+        Some(Command::Status) => commands::status::run(&cli.global, &loaded, today),
         Some(command) => Err(Failure::NotImplemented(command.name())),
         None => {
             // No subcommand is not an error; show what is available.

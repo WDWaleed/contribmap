@@ -23,6 +23,36 @@ fn contribmap(dir: &Path) -> Command {
     command
 }
 
+/// A configuration that needs no network: it walks the temp directory, which
+/// holds no clones, so the scan finds nothing and nothing is fetched.
+fn local_config(dir: &Path) -> std::path::PathBuf {
+    let path = dir.join("contribmap.toml");
+    let root = dir.display().to_string().replace('\\', "/");
+    std::fs::write(
+        &path,
+        format!(
+            "source = \"local\"\nyear = 2027\ntarget_contributions = 12\n\n[local]\nroots = [\"{root}\"]\nemails = []\n"
+        ),
+    )
+    .expect("a config");
+    path
+}
+
+#[test]
+fn a_local_run_needs_no_github_token() {
+    // Regression: `--source local` used to resolve the token before it looked at
+    // the source, so an offline run demanded a credential it never used.
+    let dir = TempDir::new().expect("a temp dir");
+    let config = local_config(dir.path());
+
+    contribmap(dir.path())
+        .arg("status")
+        .arg("--config")
+        .arg(&config)
+        .assert()
+        .success();
+}
+
 #[test]
 fn init_writes_a_config_and_refuses_to_overwrite_it() {
     let dir = TempDir::new().expect("a temp dir");

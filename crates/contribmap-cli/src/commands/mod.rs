@@ -12,3 +12,4 @@ pub mod github;
 pub mod init;
 pub mod repos;
 pub mod scan;
+pub mod status;
