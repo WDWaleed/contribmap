@@ -28,7 +28,7 @@ pub struct Cli {
 }
 
 /// Flags accepted before or after the subcommand.
-#[derive(Debug, Args)]
+#[derive(Debug, Clone, Args)]
 pub struct Global {
     /// Configuration file to read instead of the default locations.
     #[arg(long, global = true, value_name = "FILE")]
@@ -266,10 +266,27 @@ pub enum Command {
     },
 
     /// Write the report as JSON or CSV.
-    Export,
+    Export {
+        /// The file format.
+        #[arg(long, value_enum, default_value = "json")]
+        format: ExportFormat,
+        /// Write to this file instead of stdout.
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+        /// Overwrite `--out` if it already exists.
+        #[arg(long)]
+        force: bool,
+    },
 
     /// Fail when the plan is not being met.
-    Check,
+    Check {
+        /// Fail on warnings as well as on critical findings.
+        #[arg(long)]
+        strict: bool,
+        /// Refuse a cached answer; refetch even inside the cache lifetime.
+        #[arg(long = "require-fresh")]
+        require_fresh: bool,
+    },
 
     /// Report how well the level model reproduces GitHub's levels.
     Calibrate,
@@ -283,6 +300,15 @@ pub enum Command {
 
     /// Serve the local web interface.
     Serve,
+}
+
+/// `export --format`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExportFormat {
+    /// The `YearReport` document.
+    Json,
+    /// One row per day.
+    Csv,
 }
 
 /// `graph --mode`.
@@ -355,8 +381,8 @@ impl Command {
             Command::Distribution => "distribution",
             Command::Reconcile => "reconcile",
             Command::Graph { .. } => "graph",
-            Command::Export => "export",
-            Command::Check => "check",
+            Command::Export { .. } => "export",
+            Command::Check { .. } => "check",
             Command::Calibrate => "calibrate",
             Command::Cache { .. } => "cache",
             Command::Serve => "serve",

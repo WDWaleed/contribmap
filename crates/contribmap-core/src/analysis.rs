@@ -271,9 +271,12 @@ pub struct Analysis {
 impl Analysis {
     /// The warnings at or above a severity.
     pub fn at_least(&self, severity: Severity) -> impl Iterator<Item = &Warning> {
+        // `Severity` derives its ordering from the declaration order, so
+        // `Critical` is the *smallest*: "at least this severe" is `<=`, not
+        // `>=`. Comparing the other way made every warning critical.
         self.warnings
             .iter()
-            .filter(move |warning| warning.severity >= severity)
+            .filter(move |warning| warning.severity <= severity)
     }
 
     /// Whether anything critical was found.
@@ -1205,5 +1208,21 @@ mod tests {
     fn severities_order_critical_first() {
         assert!(Severity::Critical < Severity::Warning);
         assert!(Severity::Warning < Severity::Info);
+    }
+
+    #[test]
+    fn an_info_warning_is_not_a_critical_finding() {
+        // Regression: `at_least` compared with `>=`, and because `Critical` is
+        // the smallest variant that returned every warning — so `has_critical`
+        // was true whenever anything at all had been said.
+        let analysis = Analysis {
+            days: BTreeMap::new(),
+            warnings: vec![Warning::new("stray", Severity::Info, "an info line")],
+            summary: Summary::default(),
+        };
+
+        assert!(!analysis.has_critical());
+        assert_eq!(analysis.at_least(Severity::Critical).count(), 0);
+        assert_eq!(analysis.at_least(Severity::Info).count(), 1);
     }
 }

@@ -248,8 +248,9 @@ fn include_accepts_a_comma_separated_list() {
 #[test]
 fn a_stub_exits_one_and_says_so() {
     let dir = TempDir::new().expect("temporary directory");
-    // `export` is still a stub; `status` was one until M4.2 implemented it.
-    let output = run_in(dir.path(), &["export"], &[]);
+    // `serve` is still a stub; `status` and `export` were stubs before their
+    // milestones implemented them.
+    let output = run_in(dir.path(), &["serve"], &[]);
 
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("not implemented yet"));

@@ -110,6 +110,14 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
             compact,
             ascii,
         }) => commands::graph::run(&cli.global, &loaded, today, *mode, *compact, *ascii),
+        Some(Command::Export { format, out, force }) => {
+            commands::export::run(&cli.global, &loaded, today, *format, out.clone(), *force)
+        }
+        Some(Command::Check {
+            strict,
+            require_fresh,
+        }) => commands::check::run(&cli.global, &loaded, today, *strict, *require_fresh),
+        Some(Command::Calibrate) => commands::calibrate::run(&cli.global, &loaded, today),
         Some(command) => Err(Failure::NotImplemented(command.name())),
         None => {
             // No subcommand is not an error; show what is available.

@@ -158,3 +158,64 @@ fn a_day_outside_the_plan_is_refused_with_a_way_forward() {
         .failure()
         .stderr(predicate::str::contains("outside the"));
 }
+
+#[test]
+fn export_writes_csv_and_refuses_to_overwrite_without_force() {
+    let dir = TempDir::new().expect("a temp dir");
+    let config = local_config(dir.path());
+    let out = dir.path().join("report.csv");
+
+    contribmap(dir.path())
+        .args(["export", "--format", "csv", "--out"])
+        .arg(&out)
+        .arg("--config")
+        .arg(&config)
+        .assert()
+        .success();
+
+    let body = std::fs::read_to_string(&out).expect("the file");
+    assert!(body.starts_with("date,role,actual,actual_level"));
+
+    contribmap(dir.path())
+        .args(["export", "--format", "csv", "--out"])
+        .arg(&out)
+        .arg("--config")
+        .arg(&config)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--force"));
+
+    contribmap(dir.path())
+        .args(["export", "--format", "csv", "--out"])
+        .arg(&out)
+        .arg("--force")
+        .arg("--config")
+        .arg(&config)
+        .assert()
+        .success();
+}
+
+#[test]
+fn check_passes_when_nothing_is_critical() {
+    let dir = TempDir::new().expect("a temp dir");
+    let config = local_config(dir.path());
+
+    contribmap(dir.path())
+        .args(["check", "--config"])
+        .arg(&config)
+        .assert()
+        .code(0);
+}
+
+#[test]
+fn calibrate_needs_github_rather_than_inventing_a_fit() {
+    let dir = TempDir::new().expect("a temp dir");
+    let config = local_config(dir.path());
+
+    contribmap(dir.path())
+        .args(["calibrate", "--config"])
+        .arg(&config)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("needs GitHub's calendar"));
+}
