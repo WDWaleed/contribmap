@@ -606,3 +606,230 @@ date,weekday,type,level,commits
         ));
     }
 }
+
+/// What one plan date still needs, and what it would take to overflow it.
+///
+/// The four measured numbers are kept apart on purpose: `actual` is GitHub's,
+/// `unpushed` and `pending` are the clones', and the derived figures never
+/// silently mix them. `certain` is what will count once the work on the default
+/// branch is pushed; `projected` adds the branches, which may never merge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Budget {
+    /// The date.
+    pub date: NaiveDate,
+    /// The glyph the plan draws there, when it is a text day.
+    pub glyph: Option<char>,
+    /// What the plan wants.
+    pub target: u32,
+    /// What GitHub counts, or `None` when there is no calendar.
+    pub actual: Option<u32>,
+    /// Commits on the default branch that are not on the remote.
+    pub unpushed: u32,
+    /// Commits reachable only from other branches.
+    pub pending: u32,
+}
+
+impl Budget {
+    /// What will certainly count once this work is pushed.
+    #[must_use]
+    pub fn certain(&self) -> Option<u32> {
+        self.actual
+            .map(|actual| actual.saturating_add(self.unpushed))
+    }
+
+    /// What would count if every branch were merged.
+    #[must_use]
+    pub fn projected(&self) -> Option<u32> {
+        self.certain()
+            .map(|certain| certain.saturating_add(self.pending))
+    }
+
+    /// How many more can safely be generated. Negative when already over.
+    #[must_use]
+    pub fn remaining(&self) -> Option<i64> {
+        self.certain()
+            .map(|certain| i64::from(self.target) - i64::from(certain))
+    }
+
+    /// The remainder if the branches were merged too.
+    #[must_use]
+    pub fn remaining_if_merged(&self) -> Option<i64> {
+        self.projected()
+            .map(|projected| i64::from(self.target) - i64::from(projected))
+    }
+
+    /// Where the day stands, from `certain`.
+    #[must_use]
+    pub fn state(&self) -> BudgetState {
+        match self.certain() {
+            None => BudgetState::Unknown,
+            Some(certain) if certain == self.target => BudgetState::Full,
+            Some(certain) if certain < self.target => BudgetState::Short,
+            Some(_) => BudgetState::Over,
+        }
+    }
+
+    /// Whether the branches alone would overflow the day.
+    #[must_use]
+    pub fn at_risk(&self) -> bool {
+        self.projected()
+            .is_some_and(|projected| projected > self.target)
+    }
+
+    /// Whether anything is recorded for the day at all.
+    #[must_use]
+    pub fn has_activity(&self) -> bool {
+        self.actual.unwrap_or(0) > 0 || self.unpushed > 0 || self.pending > 0
+    }
+}
+
+/// Where a day stands against its target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BudgetState {
+    /// No calendar, so nothing can be compared.
+    Unknown,
+    /// Exactly at the target.
+    Full,
+    /// Below the target.
+    Short,
+    /// Above the target.
+    Over,
+}
+
+impl BudgetState {
+    /// The name used in output.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BudgetState::Unknown => "unknown",
+            BudgetState::Full => "full",
+            BudgetState::Short => "short",
+            BudgetState::Over => "over",
+        }
+    }
+}
+
+/// The year in one line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BudgetSummary {
+    /// How many text days the plan has.
+    pub text_days: usize,
+    /// How many are exactly at the target.
+    pub full: usize,
+    /// How many are below it.
+    pub short: usize,
+    /// How many are above it.
+    pub over: usize,
+    /// How many are short now but would overflow if their branches merged.
+    pub at_risk: usize,
+    /// Contributions still needed across every short day.
+    pub remaining: i64,
+    /// The first day, past or future, still owed contributions.
+    pub first_owed: Option<NaiveDate>,
+}
+
+/// Totals over the text days of a set of budgets.
+#[must_use]
+pub fn summarise(budgets: &[Budget]) -> BudgetSummary {
+    let mut summary = BudgetSummary::default();
+
+    for budget in budgets {
+        summary.text_days += 1;
+        match budget.state() {
+            BudgetState::Full => summary.full += 1,
+            BudgetState::Over => summary.over += 1,
+            BudgetState::Short => {
+                summary.short += 1;
+                summary.remaining += budget.remaining().unwrap_or(0).max(0);
+                if summary.first_owed.is_none() {
+                    summary.first_owed = Some(budget.date);
+                }
+            }
+            BudgetState::Unknown => {}
+        }
+        // A day can be at risk while still full: twelve counted and seven on a
+        // branch would overflow the moment it merged. Count it either way.
+        if budget.at_risk() {
+            summary.at_risk += 1;
+        }
+    }
+
+    summary
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    fn date(day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2027, 3, day).expect("a date")
+    }
+
+    fn budget(day: u32, actual: Option<u32>, unpushed: u32, pending: u32) -> Budget {
+        Budget {
+            date: date(day),
+            glyph: Some('T'),
+            target: 12,
+            actual,
+            unpushed,
+            pending,
+        }
+    }
+
+    #[test]
+    fn certain_is_what_the_push_will_count() {
+        let day = budget(7, Some(10), 2, 5);
+        assert_eq!(day.certain(), Some(12));
+        assert_eq!(day.projected(), Some(17));
+        assert_eq!(day.remaining(), Some(0));
+        assert_eq!(day.remaining_if_merged(), Some(-5));
+        assert_eq!(day.state(), BudgetState::Full);
+        assert!(day.at_risk(), "the branches alone would overflow it");
+    }
+
+    #[test]
+    fn a_day_without_a_calendar_compares_nothing() {
+        let day = budget(7, None, 3, 0);
+        assert_eq!(day.certain(), None);
+        assert_eq!(day.remaining(), None);
+        assert_eq!(day.state(), BudgetState::Unknown);
+        assert!(!day.at_risk());
+    }
+
+    #[test]
+    fn the_state_follows_certain_not_projected() {
+        let short = budget(7, Some(5), 0, 9);
+        assert_eq!(short.state(), BudgetState::Short);
+        assert!(short.at_risk());
+
+        let over = budget(8, Some(13), 0, 0);
+        assert_eq!(over.state(), BudgetState::Over);
+        assert_eq!(over.remaining(), Some(-1));
+    }
+
+    #[test]
+    fn the_summary_picks_the_first_day_owed_and_totals_the_rest() {
+        let budgets = vec![
+            budget(1, Some(12), 0, 0),
+            budget(2, Some(5), 0, 0),
+            budget(3, Some(14), 0, 0),
+            budget(4, Some(9), 0, 0),
+            budget(5, None, 0, 0),
+        ];
+        let summary = summarise(&budgets);
+
+        assert_eq!(summary.text_days, 5);
+        assert_eq!(summary.full, 1);
+        assert_eq!(summary.short, 2);
+        assert_eq!(summary.over, 1);
+        assert_eq!(summary.remaining, 7 + 3);
+        assert_eq!(summary.first_owed, Some(date(2)));
+    }
+
+    #[test]
+    fn nothing_is_owed_when_every_day_is_full() {
+        let summary = summarise(&[budget(1, Some(12), 0, 0)]);
+        assert_eq!(summary.first_owed, None);
+        assert_eq!(summary.remaining, 0);
+    }
+}

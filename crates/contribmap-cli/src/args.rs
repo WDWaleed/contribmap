@@ -236,6 +236,13 @@ pub enum Command {
     /// The at-a-glance summary.
     Status,
 
+    /// What every text day still needs, and what would overflow it.
+    Plan {
+        /// One day in full.
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        date: Option<NaiveDate>,
+    },
+
     /// One day in detail.
     Day {
         /// The day to show, as YYYY-MM-DD.
@@ -376,6 +383,7 @@ impl Command {
             Command::Discover { .. } => "discover",
             Command::Repos => "repos",
             Command::Status => "status",
+            Command::Plan { .. } => "plan",
             Command::Day { .. } => "day",
             Command::TextDays => "text-days",
             Command::Distribution => "distribution",

@@ -18,7 +18,7 @@ use chrono::NaiveDate;
 
 use crate::calibrate::Calibration;
 use crate::model::{LevelValue, ProjectionInclude};
-use crate::plan::{Plan, Role};
+use crate::plan::{Budget, Plan, Role};
 use crate::project::YearViews;
 
 /// Whether a text day has what it should.
@@ -322,6 +322,8 @@ pub struct Inputs<'a> {
     pub actual_unavailable: bool,
     /// Which local-only terms were included.
     pub include: ProjectionInclude,
+    /// The budget for every text day, when one could be computed.
+    pub budgets: &'a [Budget],
 }
 
 /// Works out every status and every warning.
@@ -373,6 +375,32 @@ pub fn analyse(inputs: &Inputs<'_>) -> Analysis {
 
     warnings.extend(text_warnings(inputs, &days));
     warnings.extend(global_warnings(inputs));
+
+    // A day whose *certain* count already exceeds the target will overflow on
+    // the next push, and a push cannot be undone (D26). This is the one finding
+    // with an irreversible consequence, so it is critical rather than advisory.
+    for budget in inputs.budgets {
+        let Some(certain) = budget.certain() else {
+            continue;
+        };
+        if certain <= budget.target {
+            continue;
+        }
+        let over = certain - budget.target;
+        warnings.push(Warning {
+            date: Some(budget.date),
+            ..Warning::new(
+                "budget_exceeded",
+                Severity::Critical,
+                format!(
+                    "{date} would count {certain} contributions against a target of \
+                     {target} ({over} over)",
+                    date = budget.date,
+                    target = budget.target
+                ),
+            )
+        });
+    }
 
     Analysis {
         days,
@@ -942,6 +970,7 @@ mod tests {
             ignored_email: 0,
             actual_unavailable: false,
             include: ProjectionInclude::default(),
+            budgets: &[],
         }
     }
 
@@ -1182,6 +1211,78 @@ mod tests {
             Some(second),
             "the most recent text day with contributions"
         );
+    }
+
+    #[test]
+    fn a_day_that_would_overflow_on_the_next_push_is_critical() {
+        let day = date(2027, 3, 7);
+        let plan = plan(&[(day, Role::Text { glyph: 'T' })], 12);
+        let calendar = calendar(&[(day, 12, GhLevel::FourthQuartile)]);
+        let views = views(
+            &plan,
+            &calendar,
+            &empty_breakdown(),
+            Vec::new(),
+            date(2027, 6, 1),
+        );
+
+        // Twelve counted and one more waiting on the default branch: the push
+        // would make it thirteen, which no rewrite can undo.
+        let budgets = vec![Budget {
+            date: day,
+            glyph: Some('T'),
+            target: 12,
+            actual: Some(12),
+            unpushed: 1,
+            pending: 0,
+        }];
+        let mut with_budget = inputs(&views, &plan, date(2027, 6, 1));
+        with_budget.budgets = &budgets;
+        let analysis = analyse(&with_budget);
+
+        let warning = analysis
+            .warnings
+            .iter()
+            .find(|warning| warning.id == "budget_exceeded")
+            .expect("the overflow");
+        assert_eq!(warning.severity, Severity::Critical);
+        assert_eq!(warning.date, Some(day));
+        assert!(analysis.has_critical());
+    }
+
+    #[test]
+    fn commits_on_a_branch_alone_do_not_overflow_the_day() {
+        // The same day, with the extra commit on a branch rather than ahead of
+        // the remote: nothing will count it until it is merged, so the gate must
+        // stay quiet rather than firing forever.
+        let day = date(2027, 3, 7);
+        let plan = plan(&[(day, Role::Text { glyph: 'T' })], 12);
+        let calendar = calendar(&[(day, 12, GhLevel::FourthQuartile)]);
+        let views = views(
+            &plan,
+            &calendar,
+            &empty_breakdown(),
+            Vec::new(),
+            date(2027, 6, 1),
+        );
+
+        let budgets = vec![Budget {
+            date: day,
+            glyph: Some('T'),
+            target: 12,
+            actual: Some(12),
+            unpushed: 0,
+            pending: 7,
+        }];
+        let mut with_budget = inputs(&views, &plan, date(2027, 6, 1));
+        with_budget.budgets = &budgets;
+        let analysis = analyse(&with_budget);
+
+        assert!(!analysis
+            .warnings
+            .iter()
+            .any(|warning| warning.id == "budget_exceeded"));
+        assert!(budgets[0].at_risk(), "but the day is still flagged at risk");
     }
 
     #[test]

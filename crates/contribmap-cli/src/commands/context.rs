@@ -33,7 +33,7 @@ use contribmap_core::local::discover::{self, DiscoveryCache, Matching};
 use contribmap_core::local::git::runner::GitRunner;
 use contribmap_core::local::scan::{self, ScanRequest, ScanResult};
 use contribmap_core::model::{ProjectionInclude, RepoKey};
-use contribmap_core::plan::{self, Plan};
+use contribmap_core::plan::{self, Budget, Plan};
 use contribmap_core::project::{self, YearViews};
 use contribmap_core::reconcile::{self, Reconciliation};
 use contribmap_core::redactor::Redactor;
@@ -54,6 +54,8 @@ pub struct Run {
     pub year: i32,
     /// The plan.
     pub plan: Plan,
+    /// What every text day still needs.
+    pub budgets: Vec<Budget>,
     /// GitHub's calendar, when the source includes it.
     pub actual: Option<ActualCalendar>,
     /// The API's per-repository breakdown, when the source includes it.
@@ -235,6 +237,8 @@ impl Run {
         })
         .map_err(|error| Failure::Degraded(error.to_string()))?;
 
+        let budgets = budgets_of(&plan, &views);
+
         let not_cloned = matching.as_ref().map_or(0, |found| found.not_cloned.len());
         let ignored_email = scan_result
             .repos
@@ -255,6 +259,7 @@ impl Run {
             ignored_email,
             actual_unavailable: views.actual_unavailable,
             include,
+            budgets: &budgets,
         });
         let reconciliation = reconcile::reconcile(&views, today);
 
@@ -262,6 +267,7 @@ impl Run {
             config,
             year,
             plan,
+            budgets,
             actual,
             breakdown,
             scan: scan_result,
@@ -635,4 +641,21 @@ pub fn simple_redactor(terms: impl IntoIterator<Item = String>) -> Redactor {
         .unwrap_or_else(|| Redactor::new([0_u8; 16]));
     redactor.learn_all(terms);
     redactor
+}
+
+/// The budget for every text day of the plan.
+fn budgets_of(plan: &Plan, views: &YearViews) -> Vec<Budget> {
+    views
+        .days
+        .iter()
+        .filter(|(date, _)| plan.role(**date).is_text())
+        .map(|(date, view)| Budget {
+            date: *date,
+            glyph: plan.role(*date).glyph(),
+            target: plan.target,
+            actual: view.actual.as_ref().map(|actual| actual.count),
+            unpushed: view.local.unpushed,
+            pending: view.local.pending,
+        })
+        .collect()
 }

@@ -219,3 +219,76 @@ fn calibrate_needs_github_rather_than_inventing_a_fit() {
         .failure()
         .stderr(predicate::str::contains("needs GitHub's calendar"));
 }
+
+/// A local configuration with a plan file, so `plan` has text days to report.
+fn config_with_plan(dir: &Path) -> std::path::PathBuf {
+    let root = dir.display().to_string().replace('\\', "/");
+    std::fs::write(
+        dir.join("plan.txt"),
+        "2027-03-07  Sun  T\n2027-03-14  Sun  T\n",
+    )
+    .expect("a plan");
+    let path = dir.join("contribmap.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "source = \"local\"\nyear = 2027\ntarget_contributions = 12\nplan = \"plan.txt\"\n\n[local]\nroots = [\"{root}\"]\nemails = []\n"
+        ),
+    )
+    .expect("a config");
+    path
+}
+
+#[test]
+fn plan_without_a_calendar_compares_nothing_rather_than_assuming_zero() {
+    // `--source local` has no GitHub figures, so a day cannot be called short:
+    // the honest answer is that it is unknown, not that twelve are owed.
+    let dir = TempDir::new().expect("a temp dir");
+    let config = config_with_plan(dir.path());
+
+    contribmap(dir.path())
+        .arg("plan")
+        .arg("--config")
+        .arg(&config)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2 text days"))
+        .stdout(predicate::str::contains(
+            "first text day owed commits  none",
+        ));
+}
+
+#[test]
+fn plan_json_carries_the_summary_and_the_first_owed_day() {
+    let dir = TempDir::new().expect("a temp dir");
+    let config = config_with_plan(dir.path());
+
+    let output = contribmap(dir.path())
+        .args(["plan", "--json", "--config"])
+        .arg(&config)
+        .output()
+        .expect("the run");
+
+    assert!(output.status.success());
+    let document: serde_json::Value = serde_json::from_slice(&output.stdout).expect("valid json");
+    let summary = &document["summary"];
+    assert_eq!(summary["text_days"], 2);
+    // No calendar, so no day can be compared against a target and none is owed.
+    assert_eq!(summary["short"], 0);
+    assert_eq!(summary["remaining"], 0);
+    assert!(summary["first_text_day_owed_commits"].is_null());
+    assert_eq!(document["days"], serde_json::json!([]));
+}
+
+#[test]
+fn plan_refuses_a_day_that_is_not_a_text_day() {
+    let dir = TempDir::new().expect("a temp dir");
+    let config = config_with_plan(dir.path());
+
+    contribmap(dir.path())
+        .args(["plan", "--date", "2027-04-01", "--config"])
+        .arg(&config)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("not a text day"));
+}

@@ -16,6 +16,7 @@ pub mod export;
 pub mod github;
 pub mod graph;
 pub mod init;
+pub mod plan;
 pub mod reconcile;
 pub mod repos;
 pub mod scan;
