@@ -1,0 +1,166 @@
+name: Release
+
+# A pushed tag is the release trigger (M9.2). The tag must equal the version in
+# Cargo.toml: the guard job fails before anything is built if it does not.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Refuses to run unless the tag is the version in Cargo.toml. The same check
+  # runs locally: `GITHUB_REF_NAME=v1.0.0-rc.1 bash scripts/check-release-tag.sh`.
+  guard:
+    name: tag equals version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag equals the crate version
+        run: bash scripts/check-release-tag.sh
+
+  # One release binary per platform, with the web UI built first so the binary
+  # embeds the real page rather than the placeholder (D20).
+  build:
+    name: build (${{ matrix.target }})
+    needs: guard
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-13
+            target: x86_64-apple-darwin
+          - os: macos-14
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-${{ matrix.target }}-cargo-
+
+      - name: Toolchain
+        run: rustup show
+
+      - name: Target
+        run: rustup target add ${{ matrix.target }}
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        working-directory: web
+        run: npm ci
+
+      # Without this the binary embeds the placeholder page and still builds.
+      - name: Build the UI
+        working-directory: web
+        run: npm run build
+
+      - name: Build
+        run: cargo build --release --locked -p contribmap-cli --target ${{ matrix.target }}
+
+      - name: Stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="contribmap-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          binary="target/${{ matrix.target }}/release/contribmap"
+          [ -f "$binary.exe" ] && binary="$binary.exe"
+          cp "$binary" "dist/$name/"
+          cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          echo "name=$name" >> "$GITHUB_ENV"
+
+      - name: Package (tar.gz)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -czf "dist/${{ env.name }}.tar.gz" -C dist "${{ env.name }}"
+
+      # bsdtar, which ships with Windows, writes a zip when the name ends in
+      # `.zip` (`-a` = choose the format from the extension).
+      - name: Package (zip)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -a -cf "dist/${{ env.name }}.zip" -C dist "${{ env.name }}"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: ignore
+
+  # Checksums, the notes from CHANGELOG.md, and a draft release to inspect
+  # before publishing. Pre-release tags (`-rc.N`) are marked as pre-releases.
+  release:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Notes from CHANGELOG.md
+        run: |
+          set -euo pipefail
+          bash scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+          cat notes.md
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          prerelease=()
+          case "$GITHUB_REF_NAME" in
+            *-*) prerelease=(--prerelease) ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --title "contribmap ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md \
+            "${prerelease[@]}" \
+            dist/*
