@@ -30,6 +30,8 @@ implementation.md
 commit_dates_2027.txt
 # Conduct notes for agents working in other projects: local, not published.
 docs/agent_commit_budget.md
+# The web UI overhaul plan and style guide: local notes for the `ui` branch.
+docs/ui_overhaul/
 
 # --- Editors / OS -----------------------------------------------------------
 .idea/
