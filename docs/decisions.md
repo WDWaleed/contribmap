@@ -866,3 +866,67 @@ and a test caught it.
 **`unreflected` is summed per repository and never netted.** One repository's
 surplus cannot hide another's shortfall, which is the whole point of keeping the
 per-repository comparison beside the derived total (D9).
+
+### 2027-01-10 — Reconciliation, statuses and the report contract (M3.4–M3.CL)
+
+**The three totals are never netted.** GitHub's calendar count, the commits the API
+attributes to repositories, and the part no repository explains are three different
+quantities, and reconciliation reports all three side by side. A difference is always
+shown beside the two raw values it came from, because a delta on its own cannot be
+checked.
+
+**A comparison that cannot be made is `unknown`, not equal.** Every per-repository day
+carries `comparable` and the blockers that stopped it — a partial scan, an incomplete
+breakdown, a visibility limit — so "we could not tell" stays a distinct answer from
+"they agree". Raw values are kept even when they may not be compared.
+
+**The day-boundary evidence is reported, not acted on.** A commit written at
+23:30+05:00 belongs to one date in its own offset and another in UTC, and the calendar
+can only agree with one. Rather than pick a convention, reconciliation counts how often
+the API matched each reading and reports which one the evidence favours, so a later
+decision can act on it with the numbers in hand.
+
+**A degraded answer is `unknown`, never a pass.** Every warning records the layers it
+`depends_on` and whether those layers were degraded (`stale`, `local_incomplete`,
+`breakdown_incomplete`). The analysis exposes `is_reliable`, so `check` can report
+`unknown (stale | scan_incomplete | breakdown_incomplete)` instead of a pass or a
+failure (D23).
+
+**`text_level_lost` is raised only on a day that met its target.** D13 words it as any
+past text day whose level is not the top one, which would raise a second critical on a
+day that already raised `text_missing`. The implementation reports one: the shortfall is
+already critical, and a second critical for the same day adds noise rather than
+information. Recorded here because it narrows D13's wording.
+
+**A warning carries the day it is about.** `Warning` gained an optional `date`, filled
+in one place at the end of each day's pass in `text_warnings` rather than at every
+construction site, so a day's warning list is read from the analysis instead of being
+re-derived by a renderer.
+
+**The report's layers stay nested, and unknown is absent.** A day's `actual`, `local`
+and `projected` figures live in containers of their own, so a projection cannot be read
+as something GitHub said, and a figure that could not be known is absent rather than
+zero. Every summary statistic is a `Stat` carrying its class and, when computed, the
+classes it came from; a derived value with a projected input is itself a projection.
+
+**Provenance is enforced rather than documented.** Numbers that are neither a `Stat`
+nor inside a layer container are classified by the `FIELD_PROVENANCE` registry, and a
+contract test walks each serialised document and fails both on a number with no class
+and on a registry entry that matches nothing. A new field cannot be added without
+deciding where it came from.
+
+**Redaction replaces a term with a stable pseudonym, not with a blank.** Each
+registered term becomes a salted hash of itself, in its plain, percent-encoded and
+path-separator forms, so a redacted report can still be compared with another. Terms
+shorter than three characters are not registered: replacing them would shred the
+output without protecting anything.
+
+**The goldens are compared byte for byte.** The fixture's timestamp is passed in rather
+than read from the clock, so a second run over the same input produces the same bytes,
+and any drift in the report's shape fails a test instead of being caught in a review.
+
+**The M2 and M3 commits carry January 2027 dates.** At the owner's request the fifteen
+commits of 11–13 December were re-stamped to 3 and 10 January 2027, keeping each commit's
+time of day, and `v0.2.0` and `v0.3.0` were recreated on the new history. The changelog
+headings and the headings earlier in this file follow the commits they describe rather
+than the wall clock.
