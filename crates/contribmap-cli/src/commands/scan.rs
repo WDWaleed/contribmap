@@ -15,7 +15,7 @@ use contribmap_core::model::CommitState;
 use serde_json::json;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap scan`.
@@ -36,7 +36,7 @@ pub fn run(
         );
     }
 
-    let run = Run::build_with(global, loaded, today, fetch)?;
+    let run = context::build_with(global, loaded, today, fetch)?;
     let colour = crate::use_colour(global.no_color);
 
     let mut by_state: BTreeMap<&'static str, usize> = BTreeMap::new();

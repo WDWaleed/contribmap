@@ -14,7 +14,7 @@ use contribmap_core::report::{self, RepoContribution};
 use serde_json::json;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// How wide the bar may grow.
@@ -26,7 +26,7 @@ pub fn run(
     loaded: &config::Loaded,
     today: NaiveDate,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
     let rows = report::repo_distribution(&run.views, &run.plan, run.breakdown.as_ref());
 
     if global.json {

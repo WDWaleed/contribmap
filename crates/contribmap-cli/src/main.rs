@@ -28,10 +28,10 @@ enum Failure {
     Write(String, String),
     /// The plan could not be read (exit 2).
     Plan(String),
+    /// The server could not start or stopped badly (exit 1).
+    Server(String),
     /// The run completed but cannot do its job (D23, exit 4).
     Degraded(String),
-    /// The subcommand exists but has not been implemented yet.
-    NotImplemented(&'static str),
 }
 
 impl Failure {
@@ -40,7 +40,7 @@ impl Failure {
         match self {
             Failure::Config(_) | Failure::Plan(_) => 2,
             Failure::Github(_) | Failure::Degraded(_) => 4,
-            Failure::Write(..) | Failure::NotImplemented(_) => 1,
+            Failure::Write(..) | Failure::Server(_) => 1,
         }
     }
 }
@@ -50,10 +50,10 @@ impl std::fmt::Display for Failure {
         match self {
             Failure::Config(error) => write!(formatter, "{error}"),
             Failure::Plan(error) => write!(formatter, "{error}"),
+            Failure::Server(error) => write!(formatter, "{error}"),
             Failure::Github(error) => write!(formatter, "{error}"),
             Failure::Write(path, error) => write!(formatter, "cannot write {path}: {error}"),
             Failure::Degraded(message) => write!(formatter, "{message}"),
-            Failure::NotImplemented(name) => write!(formatter, "`{name}` is not implemented yet"),
         }
     }
 }
@@ -114,17 +114,19 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
         Some(Command::Export { format, out, force }) => {
             commands::export::run(&cli.global, &loaded, today, *format, out.clone(), *force)
         }
+        Some(Command::Serve { port, open }) => {
+            commands::serve::run(&cli.global, &loaded, today, *port, *open)
+        }
         Some(Command::Check {
             strict,
             require_fresh,
         }) => commands::check::run(&cli.global, &loaded, today, *strict, *require_fresh),
         Some(Command::Calibrate) => commands::calibrate::run(&cli.global, &loaded, today),
-        Some(command) => Err(Failure::NotImplemented(command.name())),
         None => {
             // No subcommand is not an error; show what is available.
             Cli::command()
                 .print_help()
-                .map_err(|_| Failure::NotImplemented("help"))?;
+                .map_err(|error| Failure::Write("help".to_string(), error.to_string()))?;
             println!();
             Ok(ExitCode::SUCCESS)
         }

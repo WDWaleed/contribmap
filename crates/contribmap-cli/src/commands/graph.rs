@@ -21,7 +21,7 @@ use contribmap_core::project::DayView;
 use owo_colors::OwoColorize;
 
 use crate::args::{Global, GraphMode};
-use crate::commands::context::Run;
+use crate::commands::context::{self, Run};
 use crate::Failure;
 
 /// The widest the full graph may be before it is compacted.
@@ -36,7 +36,7 @@ pub fn run(
     compact: bool,
     ascii: bool,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
     let colour = crate::use_colour(global.no_color) && !ascii;
 
     // The full graph needs two characters per column; a terminal that says it is

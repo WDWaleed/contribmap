@@ -13,7 +13,7 @@ use contribmap_core::report::{self, DayDetail};
 use owo_colors::OwoColorize;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap day`.
@@ -23,7 +23,7 @@ pub fn run(
     today: NaiveDate,
     date: NaiveDate,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
     let view = run.view(date).ok_or_else(|| {
         Failure::Degraded(format!(
             "{date} is outside the {year} plan; use --year to change the year",

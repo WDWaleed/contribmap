@@ -15,7 +15,7 @@ use contribmap_core::config;
 use serde_json::json;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap calibrate`.
@@ -24,7 +24,7 @@ pub fn run(
     loaded: &config::Loaded,
     today: NaiveDate,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
 
     let Some(calibration) = run.calibration.as_ref() else {
         return Err(Failure::Degraded(

@@ -18,6 +18,7 @@ pub mod github;
 pub mod levels;
 pub mod local;
 pub mod model;
+pub mod pipeline;
 pub mod plan;
 pub mod process;
 pub mod project;

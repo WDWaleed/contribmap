@@ -246,14 +246,18 @@ fn include_accepts_a_comma_separated_list() {
 }
 
 #[test]
-fn a_stub_exits_one_and_says_so() {
+fn every_subcommand_is_implemented() {
+    // Until M5.1 `serve` was the last stub, and this test proved a stub said so
+    // and exited 1. There is no stub left, so what is worth pinning is that the
+    // command surface is real: `--help` for the one that was missing, without a
+    // configuration, a token or a socket.
     let dir = TempDir::new().expect("temporary directory");
-    // `serve` is still a stub; `status` and `export` were stubs before their
-    // milestones implemented them.
-    let output = run_in(dir.path(), &["serve"], &[]);
+    let output = run_in(dir.path(), &["serve", "--help"], &[]);
 
-    assert_eq!(output.status.code(), Some(1));
-    assert!(stderr(&output).contains("not implemented yet"));
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("--port"), "expected the port flag: {text}");
+    assert!(text.contains("--open"), "expected the open flag: {text}");
 }
 
 #[test]

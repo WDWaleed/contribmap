@@ -9,7 +9,7 @@ use contribmap_core::config;
 use serde_json::json;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap text-days`.
@@ -18,7 +18,7 @@ pub fn run(
     loaded: &config::Loaded,
     today: NaiveDate,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
 
     let mut rows = Vec::new();
     for view in run.views.days.values() {

@@ -11,3 +11,16 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+axum.workspace = true
+chrono.workspace = true
+contribmap-core.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tempfile.workspace = true
+tower.workspace = true

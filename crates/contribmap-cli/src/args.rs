@@ -305,8 +305,15 @@ pub enum Command {
         command: CacheCommand,
     },
 
-    /// Serve the local web interface.
-    Serve,
+    /// Serve the local API and the embedded web interface.
+    Serve {
+        /// Port to bind; 0 picks a free one.
+        #[arg(long)]
+        port: Option<u16>,
+        /// Open a browser on start.
+        #[arg(long)]
+        open: bool,
+    },
 }
 
 /// `export --format`.
@@ -369,31 +376,4 @@ pub enum GithubCommand {
         #[arg(long = "probe-day", value_name = "YYYY-MM-DD")]
         probe_days: Vec<NaiveDate>,
     },
-}
-
-impl Command {
-    /// The subcommand's own name, for messages.
-    #[must_use]
-    pub fn name(&self) -> &'static str {
-        match self {
-            Command::Init => "init",
-            Command::Calendar { .. } => "calendar",
-            Command::Github { .. } => "github",
-            Command::Scan { .. } => "scan",
-            Command::Discover { .. } => "discover",
-            Command::Repos => "repos",
-            Command::Status => "status",
-            Command::Plan { .. } => "plan",
-            Command::Day { .. } => "day",
-            Command::TextDays => "text-days",
-            Command::Distribution => "distribution",
-            Command::Reconcile => "reconcile",
-            Command::Graph { .. } => "graph",
-            Command::Export { .. } => "export",
-            Command::Check { .. } => "check",
-            Command::Calibrate => "calibrate",
-            Command::Cache { .. } => "cache",
-            Command::Serve => "serve",
-        }
-    }
 }

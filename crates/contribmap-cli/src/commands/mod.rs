@@ -20,5 +20,6 @@ pub mod plan;
 pub mod reconcile;
 pub mod repos;
 pub mod scan;
+pub mod serve;
 pub mod status;
 pub mod text_days;

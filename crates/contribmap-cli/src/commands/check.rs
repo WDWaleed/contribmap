@@ -19,7 +19,7 @@ use contribmap_core::config;
 use owo_colors::OwoColorize;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap check`.
@@ -38,7 +38,7 @@ pub fn run(
         scoped.no_cache = true;
     }
 
-    let run = Run::build(&scoped, loaded, today)?;
+    let run = context::build(&scoped, loaded, today)?;
     let colour = crate::use_colour(global.no_color);
 
     let threshold = if strict {

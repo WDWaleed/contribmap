@@ -10,7 +10,7 @@ use chrono::NaiveDate;
 use contribmap_core::config;
 
 use crate::args::{ExportFormat, Global};
-use crate::commands::context::Run;
+use crate::commands::context::{self, Run};
 use crate::Failure;
 
 /// The CSV header, in the order the plan asks for.
@@ -26,7 +26,7 @@ pub fn run(
     out: Option<std::path::PathBuf>,
     force: bool,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
 
     let body = match format {
         ExportFormat::Json => {

@@ -11,7 +11,7 @@ use contribmap_core::model::CommitState;
 use serde_json::json;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap repos`.
@@ -26,7 +26,7 @@ pub fn run(
         ));
     }
 
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
 
     // Commits per clone, by state, so a row can show what was actually found.
     let mut by_clone: BTreeMap<String, BTreeMap<&'static str, usize>> = BTreeMap::new();

@@ -24,6 +24,7 @@ chrono.workspace = true
 clap.workspace = true
 comfy-table.workspace = true
 contribmap-core.workspace = true
+contribmap-server.workspace = true
 directories.workspace = true
 owo-colors.workspace = true
 serde_json.workspace = true

@@ -15,7 +15,7 @@ use contribmap_core::report;
 use owo_colors::OwoColorize;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap reconcile`.
@@ -24,7 +24,7 @@ pub fn run(
     loaded: &config::Loaded,
     today: NaiveDate,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
     let document = report::Reconciliation::build(&run.reconciliation);
 
     if global.json {
@@ -114,15 +114,4 @@ pub fn run(
     }
 
     Ok(ExitCode::SUCCESS)
-}
-
-impl Run {
-    /// The repositories the API counts that no clone holds.
-    #[must_use]
-    fn not_cloned_keys(&self) -> Vec<contribmap_core::model::RepoKey> {
-        self.matching
-            .as_ref()
-            .map(|matching| matching.not_cloned.clone())
-            .unwrap_or_default()
-    }
 }

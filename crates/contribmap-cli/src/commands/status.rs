@@ -16,7 +16,7 @@ use owo_colors::OwoColorize;
 use serde_json::json;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context::{self, Run};
 use crate::Failure;
 
 /// Runs `contribmap status`.
@@ -25,7 +25,7 @@ pub fn run(
     loaded: &config::Loaded,
     today: NaiveDate,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
     let colour = crate::use_colour(global.no_color);
 
     if global.json {

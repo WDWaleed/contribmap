@@ -18,7 +18,7 @@ use owo_colors::OwoColorize;
 use serde_json::json;
 
 use crate::args::Global;
-use crate::commands::context::Run;
+use crate::commands::context;
 use crate::Failure;
 
 /// Runs `contribmap plan`.
@@ -28,7 +28,7 @@ pub fn run(
     today: NaiveDate,
     date: Option<NaiveDate>,
 ) -> Result<ExitCode, Failure> {
-    let run = Run::build(global, loaded, today)?;
+    let run = context::build(global, loaded, today)?;
     let summary = plan::summarise(&run.budgets);
 
     if let Some(date) = date {
