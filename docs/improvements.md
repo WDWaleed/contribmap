@@ -34,10 +34,10 @@ day over its target.
 ### The problem
 
 `plans/commit_dates_2027.txt` is the record the artwork depends on, and the
-numbers in it are maintained by hand. They drifted three times in one afternoon:
+numbers in it are maintained by hand. They drifted four times in one afternoon:
 `2027-01-10` claimed 5 of 12 after it had reached 8, and `2027-01-17` claimed 1
-of 12 after it had reached 5, then 5 when it had reached 6. Each was noticed only
-because someone asked.
+of 12 after it had reached 5, then 5 when it had reached 6, then 7 when it had
+reached 8. Each was noticed only because someone asked.
 
 Reading a prose file and doing arithmetic is the wrong way to answer *how many
 commits does this date still need*. It is exactly what a tool should answer.
@@ -75,6 +75,12 @@ the default branch is already at 12.
 `state` is `full`, `short` or `over`, computed from `certain`; `at_risk` is a
 separate boolean from `projected > target`.
 
+`plan` generalises something the summary already does. `next_text_day` names the
+first day owed commits and, since the fix in `4720e9d`, includes days that have
+already passed — because a commit can be dated backwards, so a missed day stays
+fillable. What `plan` adds is the same answer for *every* date, with the
+`certain` / `projected` split that a single pointer cannot carry.
+
 Text output is a table of the dates with activity, plus a summary line. `--json`
 is the same rows, for an agent or a generator to consume:
 
@@ -90,12 +96,12 @@ is the same rows, for an agent or a generator to consume:
     {"date":"2027-01-10","glyph":"T","actual":12,"unpushed":0,"pending":0,
      "certain":12,"projected":12,"remaining":0,"remaining_if_merged":0,
      "state":"full","at_risk":false},
-    {"date":"2027-01-17","glyph":"T","actual":6,"unpushed":0,"pending":0,
-     "certain":6,"projected":6,"remaining":6,"remaining_if_merged":6,
+    {"date":"2027-01-17","glyph":"T","actual":8,"unpushed":0,"pending":0,
+     "certain":8,"projected":8,"remaining":4,"remaining_if_merged":4,
      "state":"short","at_risk":false}
   ],
-  "summary": {"text_days":135,"full":2,"short":132,"over":0,
-              "at_risk":1,"remaining":1590}
+  "summary": {"text_days":135,"full":2,"short":133,"over":0,
+              "at_risk":1,"remaining":1588}
 }
 ```
 
