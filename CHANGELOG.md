@@ -7,6 +7,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-24
+
+The release. The tool has done what it does since 0.7; what this release adds is
+everything a 1.0 has to carry around it: a guide and a reference for every
+command, configuration key and screen; shell completions and a manual page
+generated from the same clap definition as the binary; and a release workflow
+that builds the UI into the binary for five targets on a pushed tag, refuses to
+run unless the tag is the version in `Cargo.toml`, and opens a draft release
+whose notes are the matching changelog section. From this release on, SemVer
+covers the CLI flags, exit codes, config keys, API routes and `schema_version`
+(D22).
+
+### Added
+
+- The user guide and reference. `README.md` has install, quick start and two
+  screenshots made with `--redact`; `docs/configuration.md` documents every key
+  with its type, default, example and the validation rules; `docs/gui.md`
+  describes the graph, the controls — and which of them are requests the server
+  checks rather than applies — the day drawer and the panels; `docs/faq.md`
+  answers how GitHub counts contributions, what eligibility needs, why unpushed
+  and pending commits are separate, what the scan covers, completeness states,
+  calibration fits, provenance classes, the caches, tokens and a worked example.
+  Every GitHub-behaviour statement is tagged *documented by GitHub*, *verified by
+  experiment* with its date, or *estimate*, and links the experiment and
+  verification records.
+- `contribmap completions <shell>` and `contribmap manpage`, generated from the
+  clap definition. Committed completions for bash, zsh, fish, PowerShell and
+  elvish live in `completions/`, the manual page is `docs/contribmap.1`, and
+  `docs/cli.md` is rendered from the same help output. `tests/reference.rs`
+  fails when any of them drifts from `--help`; `CONTRIBMAP_BLESS=1` regenerates
+  them.
+- `.github/workflows/release.yml`: a `guard` job that refuses the run unless the
+  tag equals the version in `Cargo.toml` (`scripts/check-release-tag.sh`), a
+  `build` job over five targets — Linux x86_64 and aarch64, macOS x86_64 and
+  aarch64, Windows x86_64 — that builds the UI first and packages the binary
+  with the licences, and a `release` job that writes `SHA256SUMS`, takes its
+  notes from the matching `CHANGELOG.md` section (`scripts/release-notes.sh`)
+  and opens a draft GitHub release. A `-rc.N` tag is marked as a pre-release.
+- `docs/release_checklist.md`: the exact order a release follows — bump,
+  closeout, tag, push the commits then the tag, verify the draft, publish — with
+  the commands and what to look at.
+- `tests/clean_clone.rs`: a clone of the committed tree into a temp directory,
+  `npm ci`, the UI build, the release binary, the fixture and the fake GitHub
+  server; it runs `status --json`, `graph --ascii`, `export --json` against the
+  golden's shape, one `/api/year` request against the server, and asserts that
+  a `source = "local"` run makes zero requests.
+- D27's privacy statement is now reproduced word for word in `--help` and in
+  the GUI's About section, as the decision always asked; it was already in the
+  README, paraphrased.
+- `tests/docs.rs`: every `contribmap ...` line in a fenced block of the README,
+  configuration, GUI and FAQ documents is extracted and run against a local
+  fixture; a non-zero exit fails the test.
+
+### Fixed
+
+- `export --json` round-tripped the report through a `serde_json::Value`, whose
+  map sorts the keys, while `/api/year` and the golden `year_report.json` keep
+  the order the struct declares. The two documents disagreed byte for byte,
+  which `docs/api.md` says they must not. An unredacted export is now the
+  report as declared; a redacted one still walks the parsed value and is in
+  name order.
+- A cache hit re-stamped the calendar's `fetched_at` with the time of the run,
+  so a cached report claimed its GitHub figures were seconds old and two runs
+  sharing a cache produced different `generated_at` values. A hit now keeps the
+  entry's `fetched_at` (the oldest window wins), and the calendar's `stale` flag
+  follows the freshness instead of staying false — which is what makes the
+  `stale_data` warning reach a report built from a stale cache.
+
 ## [1.0.0-rc.1] - 2027-01-23
 
 The release candidate. Nothing new to look at, which is the point: this release is
@@ -493,7 +561,8 @@ and two commands that let the user check the tool against their own profile.
   before it reaches the network, because a classic token would carry write
   access.
 
-[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v1.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/WDWaleed/contribmap/compare/v1.0.0-rc.1...v1.0.0
 [1.0.0-rc.1]: https://github.com/WDWaleed/contribmap/compare/v0.7.0...v1.0.0-rc.1
 [0.7.0]: https://github.com/WDWaleed/contribmap/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/WDWaleed/contribmap/compare/v0.5.0...v0.6.0
