@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-18
+
+The local server. Every number the library computes now has an HTTP face, so a
+browser can draw the year without the command line being involved — and the
+server holds one snapshot of the data, so two views of it cannot disagree.
+
+### Added
+
+- `contribmap serve [--port <n>] [--open]`: a loopback server that loads both
+  layers once, prints its URL with the token in the fragment, and stops cleanly
+  on Ctrl-C. Port 0 asks the operating system for a free one.
+- The read API: `/api/health`, `/api/config`, `/api/year`, `/api/calendar`,
+  `/api/day/{date}`, `/api/repos/text-days`, `/api/reconcile` and
+  `/api/warnings`. Payloads are the documents the command line writes, byte for
+  byte — a test asserts `/api/year` equals `export --json`.
+- `POST /api/rescan` and `POST /api/refresh`, each touching one layer and one
+  cache: a rescan never resolves a token or calls GitHub, and a refresh never
+  walks a disk.
+- `docs/api.md` (routes, parameters, error format, provenance) and
+  `docs/threat_model.md` (what the server protects against and what it does not).
+- Embedded web assets via `rust-embed`, with an app-shell fallback, content
+  types, `immutable` caching for hashed names only, and a placeholder page that
+  explains how to build the UI while `web/dist` is empty.
+
+### Security
+
+- Loopback only, asserted on the bound address.
+- A per-run token of 256 bits from the OS source, printed in the URL fragment so
+  it never reaches a request line, a server log or a `Referer` header, and
+  compared in constant time.
+- A `Host` allow-list (DNS-rebinding defence), an `Origin` check on every write,
+  no CORS headers anywhere, and `Cache-Control: no-store` on the API.
+- `Content-Security-Policy: default-src 'self'` and `nosniff` on assets, with
+  path traversal refused before lookup in its raw and percent-encoded spellings.
+
+### Changed
+
+- The reporting pipeline moved from the CLI into `contribmap_core::pipeline`, so
+  the server and the commands build the same state instead of two that could
+  drift. `Run` now retains the plan header, the repository list and the viewer,
+  which is what lets a rebuild of one layer keep the other.
+- No subcommand is a stub: the not-implemented path is gone.
+
 ## [0.4.0] - 2027-01-17
 
 The command line: every layer the library had been computing finally has a way
@@ -216,7 +259,8 @@ and two commands that let the user check the tool against their own profile.
   before it reaches the network, because a classic token would carry write
   access.
 
-[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/WDWaleed/contribmap/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/WDWaleed/contribmap/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/WDWaleed/contribmap/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/WDWaleed/contribmap/compare/v0.1.0...v0.2.0
