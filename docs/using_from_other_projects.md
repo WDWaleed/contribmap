@@ -78,8 +78,17 @@ contribmap plan --config "/d/Web Dev Projects/28_contribmap/contribmap.toml" --j
 
 **Relative paths inside the configuration resolve beside the configuration file**,
 not beside the directory you run from. `plan = "plans/commit_dates_2027.txt"`
-means that file next to the `contribmap.toml` it is written in — which is what
-makes a shared configuration work from any project.
+means that file next to the `contribmap.toml` it is written in.
+
+So a configuration copied to the OS directory must point at the plan
+**absolutely**, because the plan stays where it is and is not copied:
+
+```toml
+plan = "D:/Web Dev Projects/28_contribmap/plans/commit_dates_2027.txt"
+```
+
+One plan file, one artwork — copying it beside each configuration would let the
+copies drift, which is the failure the tool exists to prevent.
 
 ### 4. Check the setup
 
