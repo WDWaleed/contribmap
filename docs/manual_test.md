@@ -105,6 +105,16 @@ binary, at the cost of a build check on every invocation.
 empty one — in this repository it correctly refuses, because a configuration is
 already there.
 
+With `token_source = "gh"`, `gh` must be on `PATH` as well. Installing GitHub CLI
+adds it to the *machine* `PATH`, which only reaches processes started afterwards:
+a shell opened before the install reports `` `gh auth token` could not be run ``.
+Either open a new terminal or, for the current one:
+
+```bash
+export PATH="/c/Program Files/GitHub CLI:$PATH"
+gh auth status
+```
+
 ### Commands
 
 ```bash
