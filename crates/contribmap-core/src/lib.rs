@@ -21,7 +21,10 @@ pub mod model;
 pub mod plan;
 pub mod process;
 pub mod project;
+pub mod provenance;
 pub mod reconcile;
+pub mod redactor;
+pub mod report;
 
 /// Hooks that exist only in test builds.
 ///

@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "date": "2027-01-03",
+  "role": "text",
+  "actual": {
+    "count": 11,
+    "level": "THIRD_QUARTILE",
+    "color": "#40c463",
+    "provenance": "github"
+  },
+  "api_commits": 3,
+  "not_itemised": 8,
+  "repos_api": [
+    {
+      "repo": "acme-secret-owner/secret-project-alpha",
+      "commit_count": 3
+    }
+  ],
+  "local": {
+    "last_commit": {
+      "repo": "alpha",
+      "authored_at": "2027-01-03T10:15:00+05:30",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "repos": [
+      {
+        "repo": "alpha",
+        "commits": [
+          {
+            "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "authored_at": "2027-01-03T10:15:00+05:30",
+            "subject": "fix secret-handshake regression",
+            "source_ref": "secret-feature-branch",
+            "state": "on_remote_default_branch",
+            "eligibility": "eligible",
+            "eligibility_reasons": [
+              "owner"
+            ],
+            "future": false,
+            "is_merge": false
+          }
+        ]
+      }
+    ]
+  },
+  "projected": {
+    "count": 11,
+    "level": 3,
+    "provenance": "projection",
+    "uncertain": 0,
+    "incomplete": false,
+    "commits_only": false
+  },
+  "reconciliation": {
+    "repos": [
+      {
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "date": "2027-01-03",
+        "local_on_default": {
+          "value": 1,
+          "provenance": "local"
+        },
+        "api_commits": {
+          "value": 3,
+          "provenance": "github"
+        },
+        "raw_delta": {
+          "value": -2,
+          "provenance": "derived",
+          "from": [
+            "local",
+            "github"
+          ]
+        },
+        "comparable": true,
+        "blockers": [],
+        "scan": "complete",
+        "class": "api_higher",
+        "reason_hint": [
+          "clone_behind_or_history_rewritten"
+        ]
+      }
+    ],
+    "day_class": "api_higher"
+  }
+}

@@ -180,6 +180,8 @@ pub struct Warning {
     pub id: &'static str,
     /// How much it matters.
     pub severity: Severity,
+    /// The day it is about, when it is about one.
+    pub date: Option<NaiveDate>,
     /// What it says.
     pub message: String,
     /// What it rests on.
@@ -197,6 +199,7 @@ impl Warning {
         Warning {
             id,
             severity,
+            date: None,
             message: message.into(),
             depends_on: Vec::new(),
             stale: false,
@@ -440,6 +443,8 @@ fn text_warnings(inputs: &Inputs<'_>, days: &BTreeMap<NaiveDate, DayStatus>) -> 
             Some(view) => view,
             None => continue,
         };
+        // Everything raised in this iteration is about this date.
+        let before = warnings.len();
 
         match status {
             DayStatus::Text {
@@ -606,6 +611,12 @@ fn text_warnings(inputs: &Inputs<'_>, days: &BTreeMap<NaiveDate, DayStatus>) -> 
                 .on(Depends::Local)
                 .degraded(&inputs.degraded),
             );
+        }
+
+        for warning in &mut warnings[before..] {
+            if warning.date.is_none() {
+                warning.date = Some(*date);
+            }
         }
     }
 

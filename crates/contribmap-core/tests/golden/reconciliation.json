@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "totals": {
+    "actual": {
+      "value": 16,
+      "provenance": "github"
+    },
+    "api_commits": {
+      "value": 4,
+      "provenance": "github"
+    },
+    "non_itemised": {
+      "value": 12,
+      "provenance": "derived",
+      "from": [
+        "github"
+      ]
+    }
+  },
+  "counts": {
+    "api_higher": {
+      "value": 2,
+      "provenance": "derived",
+      "from": [
+        "github",
+        "local"
+      ]
+    },
+    "local_higher": {
+      "value": 0,
+      "provenance": "derived",
+      "from": [
+        "github",
+        "local"
+      ]
+    },
+    "unknown": {
+      "value": 0,
+      "provenance": "derived",
+      "from": [
+        "github",
+        "local"
+      ]
+    }
+  },
+  "day_boundary": {
+    "boundary_commits": {
+      "value": 0,
+      "provenance": "local"
+    },
+    "offset_days_counted": {
+      "value": 0,
+      "provenance": "local"
+    },
+    "utc_days_counted": {
+      "value": 0,
+      "provenance": "local"
+    }
+  },
+  "repos": [
+    {
+      "repo": "acme-secret-owner/secret-project-alpha",
+      "date": "2027-01-03",
+      "local_on_default": {
+        "value": 1,
+        "provenance": "local"
+      },
+      "api_commits": {
+        "value": 3,
+        "provenance": "github"
+      },
+      "raw_delta": {
+        "value": -2,
+        "provenance": "derived",
+        "from": [
+          "local",
+          "github"
+        ]
+      },
+      "comparable": true,
+      "blockers": [],
+      "scan": "complete",
+      "class": "api_higher",
+      "reason_hint": [
+        "clone_behind_or_history_rewritten"
+      ]
+    },
+    {
+      "repo": "acme-secret-owner/secret-project-alpha",
+      "date": "2027-01-04",
+      "local_on_default": {
+        "value": 0,
+        "provenance": "local"
+      },
+      "api_commits": {
+        "value": 1,
+        "provenance": "github"
+      },
+      "raw_delta": {
+        "value": -1,
+        "provenance": "derived",
+        "from": [
+          "local",
+          "github"
+        ]
+      },
+      "comparable": true,
+      "blockers": [],
+      "scan": "complete",
+      "class": "api_higher",
+      "reason_hint": [
+        "recent_day",
+        "clone_behind_or_history_rewritten"
+      ]
+    },
+    {
+      "repo": "acme-secret-owner/secret-project-alpha",
+      "date": "2027-01-20",
+      "local_on_default": {
+        "value": 0,
+        "provenance": "local"
+      },
+      "api_commits": {
+        "value": 0,
+        "provenance": "github"
+      },
+      "raw_delta": {
+        "value": 0,
+        "provenance": "derived",
+        "from": [
+          "local",
+          "github"
+        ]
+      },
+      "comparable": true,
+      "blockers": [],
+      "scan": "complete",
+      "class": "equal",
+      "reason_hint": []
+    }
+  ]
+}
