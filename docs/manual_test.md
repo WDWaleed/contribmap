@@ -83,6 +83,28 @@ Run against the owner's account (`WDWaleed`), one root under
 (`token_source = "gh"`). Everything below was executed; the numbers are what the
 run printed on 2027-01-10.
 
+### Getting the binary
+
+The checklist calls `contribmap` directly, so it has to be on `PATH` first. From
+a checkout, either add the build output for this shell:
+
+```bash
+export PATH="$PWD/target/debug:$PATH"
+```
+
+or install it once, which puts it in `~/.cargo/bin`:
+
+```bash
+cargo install --path crates/contribmap-cli --locked
+```
+
+Without either, `cargo run -q -p contribmap-cli -- <command>` reaches the same
+binary, at the cost of a build check on every invocation.
+
+`init` writes `contribmap.toml` into the *current* directory, so run it in an
+empty one — in this repository it correctly refuses, because a configuration is
+already there.
+
 ### Commands
 
 ```bash
