@@ -114,6 +114,98 @@ impl TestRepo {
         self.commit_at(subject, "2026-01-01T12:00:00+00:00")
     }
 
+    /// Runs git with raw bytes on standard input (M8.1).
+    ///
+    /// Needed for the cases a `&str` cannot express: a commit whose message or
+    /// author name is not UTF-8, written as a real object rather than a
+    /// replacement character. Returns the raw standard output, because the
+    /// answer may be a hash of bytes that are not text.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Git`] when git exits non-zero.
+    pub fn git_stdin(&self, args: &[&str], stdin: &[u8]) -> Result<Vec<u8>, Error> {
+        use std::io::Write as _;
+
+        let mut child = self
+            .command()
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(Error::io)?;
+
+        child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::Io("git took no stdin".to_string()))?
+            .write_all(stdin)
+            .map_err(Error::io)?;
+
+        let output = child.wait_with_output().map_err(Error::io)?;
+        if !output.status.success() {
+            return Err(Error::Git {
+                args: args.join(" "),
+                stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+            });
+        }
+        Ok(output.stdout)
+    }
+
+    /// Adds a commit whose message and author name are arbitrary bytes (M8.1).
+    ///
+    /// The commit is built as an object with `hash-object -t commit` and then
+    /// pointed at by the current branch, so nothing in the path decodes the
+    /// bytes as text. `when` must be the git raw date format
+    /// (`<unix seconds> <+hhmm>`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] when git cannot be run.
+    pub fn commit_bytes(
+        &self,
+        message: &[u8],
+        author_name: &[u8],
+        when: &str,
+    ) -> Result<String, Error> {
+        let tree = self.git(&["write-tree"])?.trim().to_string();
+        let parent = self.git(&["rev-parse", "HEAD"]).ok();
+        let parent = parent.map(|sha| sha.trim().to_string());
+
+        let mut object = Vec::new();
+        object.extend_from_slice(b"tree ");
+        object.extend_from_slice(tree.as_bytes());
+        object.push(b'\n');
+        if let Some(parent) = &parent {
+            object.extend_from_slice(b"parent ");
+            object.extend_from_slice(parent.as_bytes());
+            object.push(b'\n');
+        }
+        object.extend_from_slice(b"author ");
+        object.extend_from_slice(author_name);
+        object.extend_from_slice(b" <");
+        object.extend_from_slice(TEST_EMAIL.as_bytes());
+        object.extend_from_slice(b"> ");
+        object.extend_from_slice(when.as_bytes());
+        object.push(b'\n');
+        object.extend_from_slice(b"committer ");
+        object.extend_from_slice(TEST_NAME.as_bytes());
+        object.extend_from_slice(b" <");
+        object.extend_from_slice(TEST_EMAIL.as_bytes());
+        object.extend_from_slice(b"> ");
+        object.extend_from_slice(when.as_bytes());
+        object.extend_from_slice(b"\n\n");
+        object.extend_from_slice(message);
+        object.push(b'\n');
+
+        let written = self.git_stdin(&["hash-object", "-w", "-t", "commit", "--stdin"], &object)?;
+        let sha = String::from_utf8_lossy(&written).trim().to_string();
+        self.git(&["update-ref", "refs/heads/main", &sha])?;
+        self.git(&["reset", "--hard", &sha])?;
+        Ok(sha)
+    }
+
     /// Writes a file and commits it with a chosen author and committer date.
     ///
     /// `when` is anything git accepts, for example `2026-12-10T17:20:56+05:00`.
