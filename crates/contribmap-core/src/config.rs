@@ -445,6 +445,7 @@ pub fn load(
     apply_env(&mut config, &env)?;
     apply_overrides(&mut config, overrides);
     expand_paths(&mut config);
+    rebase_paths(&mut config, path.as_deref());
     let notes = validate(&config)?;
 
     Ok(Loaded {
@@ -563,6 +564,37 @@ fn expand_paths(config: &mut Config) {
     }
 }
 
+/// Resolves relative paths in the file against the file's own directory.
+///
+/// A configuration is a document about a place: `plan = "plans/x.txt"` means the
+/// `plans` directory beside the file, not beside whatever directory the command
+/// happened to run from. Without this a shared configuration only works from the
+/// project it was written in.
+fn rebase_paths(config: &mut Config, config_path: Option<&Path>) {
+    let Some(base) = config_path
+        .and_then(Path::parent)
+        .filter(|base| !base.as_os_str().is_empty())
+    else {
+        return;
+    };
+
+    let rebase = |path: &Path| {
+        if path.is_relative() {
+            base.join(path)
+        } else {
+            path.to_path_buf()
+        }
+    };
+
+    if let Some(plan) = &config.plan {
+        config.plan = Some(rebase(plan));
+    }
+    config.local.roots = config.local.roots.iter().map(|root| rebase(root)).collect();
+    for repo in &mut config.local.repo {
+        repo.path = rebase(&repo.path);
+    }
+}
+
 fn expand_home(path: &Path) -> PathBuf {
     let Ok(rest) = path.strip_prefix("~") else {
         return path.to_path_buf();
@@ -652,5 +684,64 @@ mod tests {
         let expanded = expand_home(Path::new("~/code"));
         assert!(!expanded.to_string_lossy().starts_with('~'));
         assert!(expanded.ends_with("code"));
+    }
+    #[test]
+    fn a_relative_path_is_resolved_beside_the_config_not_the_cwd() {
+        // A configuration is a document about a place. `plan = "plan.txt"` must
+        // mean the file beside the configuration, or a shared configuration
+        // works only from the directory it was written in.
+        let dir = tempfile::TempDir::new().expect("a directory");
+        let config_path = dir.path().join("contribmap.toml");
+        std::fs::write(
+            &config_path,
+            "source = \"local\"\nplan = \"plan.txt\"\n\n[local]\nroots = [\"repos\"]\n",
+        )
+        .expect("a config");
+
+        let loaded = load(
+            &Overrides {
+                config: Some(config_path.clone()),
+                ..Overrides::default()
+            },
+            |_| None,
+        )
+        .expect("a load");
+
+        assert_eq!(
+            loaded.config.plan.as_deref(),
+            Some(dir.path().join("plan.txt").as_path()),
+            "the plan resolves beside the config"
+        );
+        assert_eq!(
+            loaded.config.local.roots,
+            vec![dir.path().join("repos")],
+            "and so do the roots"
+        );
+    }
+
+    #[test]
+    fn an_absolute_path_is_left_alone() {
+        let dir = tempfile::TempDir::new().expect("a directory");
+        let config_path = dir.path().join("contribmap.toml");
+        let elsewhere = dir.path().join("elsewhere.txt");
+        std::fs::write(
+            &config_path,
+            format!(
+                "source = \"github\"\nplan = \"{}\"\n",
+                elsewhere.display().to_string().replace('\\', "/")
+            ),
+        )
+        .expect("a config");
+
+        let loaded = load(
+            &Overrides {
+                config: Some(config_path),
+                ..Overrides::default()
+            },
+            |_| None,
+        )
+        .expect("a load");
+
+        assert_eq!(loaded.config.plan.as_deref(), Some(elsewhere.as_path()));
     }
 }
