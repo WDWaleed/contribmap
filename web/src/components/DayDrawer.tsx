@@ -12,6 +12,10 @@
  * open, and focus returns to the cell it came from. It is fetched per day rather
  * than derived from the year report, because the year report carries a day's
  * totals and the drawer needs its evidence.
+ *
+ * U5 of the web UI overhaul (style_guide.md §6.11): a 540px panel with a fixed
+ * header (date, role, icon close), the four sections as cards with
+ * SectionHeaders, and commit rows with mono time, chips and a copy button.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -39,6 +43,10 @@ import {
 import { LEVEL_INDEX } from '../lib/levels'
 import { levelVariable } from '../lib/palette'
 import { Marker, ProvenanceBadge } from './Badge'
+import { CloseIcon } from './icons'
+import { Card } from './ui/Card'
+import { IconButton } from './ui/IconButton'
+import { SectionHeader } from './ui/SectionHeader'
 
 /** Everything inside the dialog that a Tab may land on. */
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -115,7 +123,7 @@ export function DayDrawer({
 
     return (
         <div
-            className="fixed inset-0 z-30 flex justify-end bg-black/50"
+            className="fixed inset-0 z-30 flex justify-end bg-black/60 backdrop-blur-[2px]"
             onKeyDown={onKeyDown}
             onClick={onClose}
         >
@@ -125,54 +133,51 @@ export function DayDrawer({
                 aria-modal="true"
                 aria-labelledby="day-drawer-title"
                 tabIndex={-1}
-                className="flex h-full w-full max-w-xl flex-col gap-4 overflow-y-auto border-l border-edge bg-canvas p-5 shadow-2xl focus:outline-none"
+                className="flex h-full w-full max-w-[540px] flex-col overflow-hidden border-l border-edge bg-canvas shadow-drawer focus:outline-none"
                 onClick={(event) => {
                     event.stopPropagation()
                 }}
             >
-                <header className="flex items-start justify-between gap-3">
+                <header className="flex items-start justify-between gap-3 border-b border-edge px-5 py-4">
                     <div className="flex flex-col gap-0.5">
                         <h2
                             id="day-drawer-title"
-                            className="text-lg font-semibold tabular-nums"
+                            className="text-xl leading-7 font-semibold tabular-nums"
                         >
                             {date}
                         </h2>
                         <p className="text-xs text-muted">{roleOf(entry?.role)}</p>
                     </div>
-                    <button
-                        type="button"
-                        className="rounded border border-edge px-2 py-1 text-sm hover:bg-surface"
-                        onClick={onClose}
-                        aria-label="close the day detail"
-                    >
-                        ✕
-                    </button>
+                    <IconButton aria-label="close the day detail" onClick={onClose}>
+                        <CloseIcon />
+                    </IconButton>
                 </header>
 
-                {error === null ? null : (
-                    <p
-                        role="alert"
-                        className="rounded border border-red-500/50 bg-red-500/5 px-3 py-2 text-sm text-red-400"
-                    >
-                        {error}
-                    </p>
-                )}
+                <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+                    {error === null ? null : (
+                        <p
+                            role="alert"
+                            className="rounded-control border border-crit/40 bg-crit-soft px-3 py-2 text-sm text-crit"
+                        >
+                            {error}
+                        </p>
+                    )}
 
-                {loading ? (
-                    <p role="status" className="text-sm text-muted">
-                        Reading {date} from the server…
-                    </p>
-                ) : null}
+                    {loading ? (
+                        <p role="status" className="text-sm text-muted">
+                            Reading {date} from the server…
+                        </p>
+                    ) : null}
 
-                {detail === null ? null : (
-                    <>
-                        <Actual detail={detail} />
-                        <Local detail={detail} />
-                        <Projection detail={detail} entry={entry} model={model} />
-                        <Reconciliation detail={detail} />
-                    </>
-                )}
+                    {detail === null ? null : (
+                        <>
+                            <Actual detail={detail} />
+                            <Local detail={detail} />
+                            <Projection detail={detail} entry={entry} model={model} />
+                            <Reconciliation detail={detail} />
+                        </>
+                    )}
+                </div>
             </div>
         </div>
     )
@@ -197,7 +202,7 @@ function Actual({ detail }: { detail: DayDetail }) {
                         </span>
                         <span
                             aria-hidden="true"
-                            className="size-3 rounded-sm border border-edge"
+                            className="size-3 rounded-[3px] border border-edge"
                             // The theme's own ramp, so the swatch matches the cell
                             // in the graph. GitHub's returned string is printed
                             // beside it, but it is always the light palette and is
@@ -208,7 +213,10 @@ function Actual({ detail }: { detail: DayDetail }) {
                                 ),
                             }}
                         />
-                        <code className="text-xs text-muted" title="the colour GitHub returned">
+                        <code
+                            className="font-mono text-xs text-muted"
+                            title="the colour GitHub returned"
+                        >
                             {detail.actual.color}
                         </code>
                         <ProvenanceBadge provenance={detail.actual.provenance} />
@@ -216,11 +224,11 @@ function Actual({ detail }: { detail: DayDetail }) {
                     {detail.repos_api.length === 0 ? null : (
                         <table className="mt-2 w-full text-sm">
                             <thead>
-                                <tr className="text-left text-xs uppercase tracking-wide text-muted">
-                                    <th scope="col" className="font-normal">
+                                <tr className="text-left text-xs tracking-wide text-muted uppercase">
+                                    <th scope="col" className="pb-1 font-normal">
                                         repository
                                     </th>
-                                    <th scope="col" className="text-right font-normal">
+                                    <th scope="col" className="pb-1 text-right font-normal">
                                         commits
                                     </th>
                                 </tr>
@@ -265,14 +273,14 @@ function ByType({ byType }: { byType: DayByType }) {
         <div className="mt-3">
             <table className="w-full text-sm">
                 <thead>
-                    <tr className="text-left text-xs uppercase tracking-wide text-muted">
-                        <th scope="col" className="font-normal">
+                    <tr className="text-left text-xs tracking-wide text-muted uppercase">
+                        <th scope="col" className="pb-1 font-normal">
                             type
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="pb-1 text-right font-normal">
                             count
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="pb-1 text-right font-normal">
                             completeness
                         </th>
                     </tr>
@@ -284,9 +292,7 @@ function ByType({ byType }: { byType: DayByType }) {
                             <td className="py-1 text-right tabular-nums">{row.count}</td>
                             <td
                                 className={`py-1 text-right text-xs ${
-                                    row.completeness === 'complete'
-                                        ? 'text-muted'
-                                        : 'text-amber-400'
+                                    row.completeness === 'complete' ? 'text-muted' : 'text-warn'
                                 }`}
                             >
                                 {row.completeness}
@@ -367,23 +373,23 @@ function Local({ detail }: { detail: DayDetail }) {
                 </p>
             ) : (
                 detail.local.repos.map((repo) => (
-                    <div key={repo.repo} className="mt-2 first:mt-0">
-                        <h4 className="text-sm font-medium break-all">{repo.repo}</h4>
-                        <ul className="mt-1 space-y-2">
+                    <div key={repo.repo} className="mt-3 first:mt-0">
+                        <h4 className="text-[13px] font-medium break-all">{repo.repo}</h4>
+                        <ul className="mt-1.5 space-y-2">
                             {repo.commits.map((commit) => (
                                 <li
                                     key={commit.sha}
                                     data-last={commit.sha === last ? 'true' : undefined}
-                                    className={`rounded border px-2 py-1.5 text-sm ${
+                                    className={`rounded-control border px-3 py-2 text-sm transition-colors duration-150 ${
                                         commit.sha === last
-                                            ? 'border-accent/60 bg-accent/5'
-                                            : 'border-edge/60'
+                                            ? 'border-accent/50 bg-accent-soft'
+                                            : 'border-edge/70 hover:bg-surface-2'
                                     }`}
                                 >
                                     <div className="flex flex-wrap items-center gap-2 text-xs">
                                         <CommitClock authoredAt={commit.authored_at} />
                                         <span
-                                            className={`rounded border px-1.5 py-px ${STATE_TONE[commit.state]}`}
+                                            className={`rounded-full border px-1.5 py-px ${STATE_TONE[commit.state]}`}
                                             title={stateTitle(commit)}
                                         >
                                             {STATE_LABEL[commit.state]}
@@ -391,7 +397,7 @@ function Local({ detail }: { detail: DayDetail }) {
                                         <EligibilityMark commit={commit} />
                                         {commit.future ? (
                                             <span
-                                                className="rounded border border-dashed border-edge px-1.5 py-px text-muted"
+                                                className="rounded-full border border-dashed border-edge px-1.5 py-px text-muted"
                                                 title="Authored after today: GitHub cannot have counted it."
                                             >
                                                 future
@@ -408,10 +414,12 @@ function Local({ detail }: { detail: DayDetail }) {
                                     </div>
                                     <p className="mt-1 break-words">{commit.subject}</p>
                                     <div className="mt-1 flex items-center gap-2 text-xs text-muted">
-                                        <code>{shortSha(commit.sha)}</code>
+                                        <code className="font-mono">
+                                            {shortSha(commit.sha)}
+                                        </code>
                                         <button
                                             type="button"
-                                            className="rounded border border-edge px-1.5 py-px hover:bg-surface"
+                                            className="rounded-control border border-edge px-1.5 py-0.5 hover:bg-surface-3"
                                             onClick={() => {
                                                 copy(commit.sha)
                                             }}
@@ -437,7 +445,7 @@ function Local({ detail }: { detail: DayDetail }) {
 function CommitClock({ authoredAt }: { authoredAt: string }) {
     const { time, offset } = clockOf(authoredAt)
     return (
-        <span className="tabular-nums" title={authoredAt}>
+        <span className="font-mono tabular-nums" title={authoredAt}>
             <span>{time}</span> <span className="text-muted">{offset}</span>
         </span>
     )
@@ -449,11 +457,11 @@ function EligibilityMark({ commit }: { commit: LocalCommit }) {
         commit.eligibility === 'eligible'
             ? 'border-edge text-muted'
             : commit.eligibility === 'ineligible'
-              ? 'border-red-500/60 text-red-400'
-              : 'border-amber-500/60 text-amber-400'
+              ? 'border-crit/40 bg-crit-soft text-crit'
+              : 'border-warn/40 bg-warn-soft text-warn'
     return (
         <span
-            className={`rounded border px-1.5 py-px ${tone}`}
+            className={`rounded-full border px-1.5 py-px ${tone}`}
             title={eligibilityTitle(commit)}
         >
             {ELIGIBILITY_LABEL[commit.eligibility]}
@@ -495,7 +503,7 @@ function Projection({
                 <span className="text-muted">projected · level {detail.projected.level}</span>
                 <ProvenanceBadge provenance={detail.projected.provenance} />
             </p>
-            <p className="mt-1 text-xs text-muted">{terms.join(' + ')}</p>
+            <p className="mt-1 font-mono text-xs text-muted">{terms.join(' + ')}</p>
             <p className="mt-1 text-xs text-muted">
                 projected by {model.name} · fit {fitOf(model.historical_fit)} historical /{' '}
                 {fitOf(model.holdout_fit)} holdout over {model.n_train} active days
@@ -544,7 +552,9 @@ function RepoComparison({ repo }: { repo: RepoDay }) {
     return (
         <div className="text-sm">
             <p className="break-all">{repo.repo}</p>
-            <p className="text-xs text-muted tabular-nums">{reconciliationLine(repo)}</p>
+            <p className="font-mono text-xs text-muted tabular-nums">
+                {reconciliationLine(repo)}
+            </p>
             {repo.reason_hint.length === 0 ? null : (
                 <ul className="mt-1 list-disc pl-4 text-xs text-muted">
                     {repo.reason_hint.map((token) => (
@@ -562,11 +572,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     // exactly the landmarks a screen-reader user wants to jump between.
     const id = `day-${title.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-')}`
     return (
-        <section aria-labelledby={id} className="border-t border-edge pt-3">
-            <h3 id={id} className="mb-1 text-xs uppercase tracking-wide text-muted">
-                {title}
-            </h3>
-            {children}
+        <section aria-labelledby={id}>
+            <Card className="p-4">
+                <SectionHeader id={id} title={title} as="h3" />
+                <div className="mt-2">{children}</div>
+            </Card>
         </section>
     )
 }
