@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-22
+
+The remainder. A text day's count has always split in two: the commits GitHub
+itemises, and a `non_itemised` remainder that lumped together everything else
+GitHub counts — issues, pull requests, reviews, repository creation. This release
+asks the API for each type separately, so the remainder becomes a list of what it
+is made of and shrinks to what GitHub genuinely will not say.
+
+### Added
+
+- Per-day itemisation of issues opened, pull requests opened, pull request
+  reviews and repositories created, fetched per type and cached per type
+  (`--refresh` applies). Each type carries its own completeness (D9), so a
+  truncated type reads as truncated instead of as a total that looks whole.
+- `day` prints the breakdown beneath `not itemised`, with each itemised
+  contribution and the repository it belongs to; `day --json` and
+  `/api/day/{date}` carry it as `by_type`; the GUI drawer shows it in its GitHub
+  section, each contribution linking to its own url.
+- An `all types` column in `text-days`, a contribution-type table in `status`,
+  and an all-types table in `distribution`. The distribution table is a second
+  table rather than extra columns, because the first one is commit-only by
+  construction (D14) and adding a review to a commit total is exactly the
+  confusion the separation exists to prevent.
+- `contribmap github verify` probes the per-type schema — the four aggregates,
+  the four connections, the union members behind each title, and whether forks
+  and discussions are retrievable at all. They are not, so they stay in the
+  remainder and are recorded as *not individually retrievable* in
+  `docs/github_verification.md`.
+
+### Changed
+
+- The remainder is now reported twice, because there are two questions. `not
+  itemised` is what no repository explains; `unattributed` is what no type
+  explains. The second is absent — never zero — when a type could not be read in
+  full or the itemisation claims more than the remainder holds, so "nothing left
+  over" and "cannot say" stay different answers.
+- A type that is incomplete is displayed as a **floor** with its state beside the
+  count. Counts used for arithmetic still refuse to answer unless every type in
+  the window is complete; only the display reads the partial counts.
+
+### Security
+
+- `day --json --redact` printed clone subjects, repository names, source refs and
+  commit shas. The document was serialised straight out instead of through the
+  redactor that every other `--json` path already used. Issue titles and urls in
+  the same document would have made this worse, but it was not new — and no test
+  noticed, because the redaction tests cover the year report.
+
 ## [0.6.0] - 2027-01-21
 
 The browser. `contribmap serve` had an API and a placeholder page; it now has a
@@ -326,7 +374,8 @@ and two commands that let the user check the tool against their own profile.
   before it reaches the network, because a classic token would carry write
   access.
 
-[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/WDWaleed/contribmap/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/WDWaleed/contribmap/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/WDWaleed/contribmap/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/WDWaleed/contribmap/compare/v0.3.0...v0.4.0
