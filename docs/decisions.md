@@ -1088,3 +1088,37 @@ The raw string is still shown in the day drawer, labelled as what GitHub
 returned, because it is evidence — it is just no longer what the cell is painted
 with, and the swatch beside it now uses the same ramp as the graph so the two
 cannot disagree.
+
+### 2027-01-22 — M7 is taken, not skipped (A10)
+
+M7 was written as an optional milestone, and A10 is the decision whether to
+build it. The owner chose to continue.
+
+**What it buys.** Today a text day's count splits in two: the commits GitHub
+itemises, and a `non_itemised` remainder that lumps together everything else
+GitHub counts — issues, pull requests, reviews, repository creation. M7 asks the
+API for each of those types per day, so the remainder becomes a list of what it
+is made of, and shrinks to what GitHub genuinely will not tell us.
+
+**What was accepted with it.** More requests per refresh, because each type is
+its own connection and each needs paging. GitHub's own limits on how many issues
+and pull requests it will list, which means a type can come back truncated.
+Attribution is best-effort by construction, and some categories GitHub counts may
+not be individually retrievable at all — forks and discussions are the obvious
+candidates, and they are only attempted if the schema probe in M7.2 finds
+retrievable fields. Anything not retrievable is written down as *not
+individually retrievable* in `docs/github_verification.md`; it is never guessed
+and never silently dropped.
+
+**What does not change.** The calendar total. M7 adds breakdowns; it does not
+recount the year. Every type carries its own `Completeness` (D9), so a partial
+type is shown as partial rather than as a total that looks whole.
+
+**The invariant that matters most.** The remainder is never labelled as a
+particular type without data behind it, and it is `unknown` — not zero — when
+`non_itemised` is unknown. A remainder quietly attributed to "probably reviews"
+would be exactly the kind of unverified claim §0 rule 1 exists to prevent.
+
+Skipping would have cost nothing but the detail; it would have left the
+remainder a number and moved straight to M8. That was a real option and is
+recorded here so the choice is visible rather than implied by the code.
