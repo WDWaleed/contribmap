@@ -19,6 +19,37 @@ curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT/api/health"
 Every route below needs the token. Static assets do not: they are the page that
 reads it.
 
+## Routes at a glance
+
+| Method | Route | Returns | Changes the snapshot |
+|---|---|---|---|
+| `GET` | `/api/health` | version, `schema_version`, `source`, `year`, `degraded`, `startup_error`, uptime | no |
+| `GET` | `/api/config` | the effective settings, without paths, e-mail addresses, login or token | no |
+| `GET` | `/api/year` | the whole year — the same document `export --json` writes | no |
+| `GET` | `/api/calendar` | GitHub's calendar with `fetched_at` and `stale` | no |
+| `GET` | `/api/day/{YYYY-MM-DD}` | one day in detail — the same document `contribmap day` prints | no |
+| `GET` | `/api/repos/text-days` | commit contributions per repository on the text days | no |
+| `GET` | `/api/reconcile` | the like-for-like comparison | no |
+| `GET` | `/api/warnings` | every warning with its id, severity, day and what it rests on | no |
+| `POST` | `/api/rescan` | `scanned`, `errors`, `duration_ms` | the local scan and the scan cache |
+| `POST` | `/api/refresh` | `fetched_at`, `requests`, `stale` | GitHub's figures and the API cache |
+
+## The token header
+
+The printed URL carries the token as a fragment
+(`http://127.0.0.1:<port>/#t=<token>`). The page reads it from `location.hash`,
+keeps it in memory for the tab (and in `sessionStorage` so a reload works), and
+sends it on every API call:
+
+```text
+Authorization: Bearer <token>
+```
+
+A request without the header, or with a token this server did not generate, is
+answered `401 unauthorized`. The server never sees the fragment itself — a
+browser does not send it — so the token never appears in a request line, a
+server log or a `Referer`. A closed tab forgets it.
+
 ## What the server holds
 
 The server builds the pipeline **once**, at start-up, and answers from that
@@ -163,6 +194,12 @@ Payloads are pretty-printed with a trailing newline, exactly as `export --json`
 writes them, so a response and a file can be compared byte for byte. Maps are
 `BTreeMap` and lists are sorted, so the same input always produces the same
 bytes.
+
+Every payload carries `schema_version: 1`. A client should read it and refuse a
+document it does not know: breaking a JSON shape after 1.0.0 requires a
+`schema_version` bump, and `tests/api.rs` asserts that `/api/year` equals
+`export --json` byte for byte, so a route cannot reshape what the command line
+produces.
 
 With `redact = true` every payload goes through the same `Redactor` the command
 line uses (D24): identifiers become stable salted pseudonyms. Redaction walks the

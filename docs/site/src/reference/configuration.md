@@ -41,6 +41,58 @@ A relative `plan`, `roots` or `[[local.repo]] path` is resolved against the
 directory the configuration file is in, not the directory you run the command
 from. A leading `~` is expanded to your home directory.
 
+## A complete annotated example
+
+Every key in one file, with its meaning beside it. `contribmap init` writes the
+same example, without the comments, as `./contribmap.toml`.
+
+```toml
+source = "both"                  # "both" (default), "github" (no clones), "local" (no network)
+year = 2027                      # the plan year to report on; defaults to the year of today
+plan = "plans/commit_dates_2027.txt"   # your plan file; relative to this file
+target_contributions = 12        # contributions wanted on each text day; a count, not a level
+contrast_warn_level = 3          # warn when a non-text day reaches this GitHub level (0–4)
+redact = false                   # hash names, paths, logins and subjects in every output
+
+[github]
+login = "your-login"             # checked against the account the token belongs to
+token_source = "env"             # "env" (CONTRIBMAP_GITHUB_TOKEN) or "gh" (gh auth token)
+allow_local_fallback = false     # true: local commits only when GitHub is unreachable
+api_cache_ttl_minutes = 30       # lifetime of cached API responses for the current year
+past_year_ttl_hours = 24         # lifetime for a year that is already over
+request_timeout_secs = 20        # per-request timeout against the API
+
+[local]
+emails = ["you@example.com", "00000000+your-login@users.noreply.github.com"]
+roots = ["~/code"]               # folders walked once for clones
+max_depth = 4                    # how deep the walk goes below each root
+exclude_globs = ["**/node_modules/**", "**/target/**"]
+count_merge_commits = true       # --no-merges opts out
+extra_projection_branches = []   # classification aid only; never establishes eligibility
+git_timeout_secs = 60            # per-git-invocation timeout
+# jobs = 8                       # default: min(CPU cores, 8)
+
+[[local.repo]]                   # repeatable: a clone outside the roots, or an exclusion
+path = "~/code/a-fork"
+exclude = true
+
+[projection]
+model = "active_day_quartiles"   # or the legacy "quarters_of_max"
+include = ["unpushed", "pending", "unreflected_future"]
+min_fit = 0.9                    # below this fit a projection is labelled unreliable
+
+[palette]                        # projected, plan and diff cells only
+l0 = "#151b23"
+l1 = "#033a16"
+l2 = "#196c2e"
+l3 = "#2ea043"
+l4 = "#56d364"
+
+[server]
+port = 0                         # 0 picks a free port
+open = true                      # open the browser when the server starts
+```
+
 ## Top level
 
 | Key | Type | Default | Meaning |
