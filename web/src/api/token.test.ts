@@ -1,6 +1,21 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { consumeToken, tokenFromHash } from './token'
+import { TOKEN_KEY, consumeToken, rememberedToken, tokenFromHash, watchForToken } from './token'
+import type { TokenStore } from './token'
+
+/** A storage that behaves, so a test can watch what is written to it. */
+function fakeStore(initial: Record<string, string> = {}): TokenStore & {
+    data: Map<string, string>
+} {
+    const data = new Map(Object.entries(initial))
+    return {
+        data,
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+            data.set(key, value)
+        },
+    }
+}
 
 describe('reading the token', () => {
     it('finds it in the fragment', () => {
@@ -76,5 +91,145 @@ describe('consuming the token', () => {
         })
 
         expect(replaceState).not.toHaveBeenCalled()
+    })
+})
+
+describe('keeping the token for the tab', () => {
+    it('keeps the token it read from the fragment', () => {
+        const store = fakeStore()
+        consumeToken(
+            {
+                location: { hash: '#t=abc123', pathname: '/', search: '' },
+                history: { replaceState: vi.fn() },
+            },
+            store,
+        )
+
+        expect(store.data.get(TOKEN_KEY)).toBe('abc123')
+    })
+
+    it('finds it again on a reload, when the fragment is already gone', () => {
+        // Regression: the fragment is cleared as soon as it is read, so a second
+        // load of the same document had nothing left to find and said "No token".
+        const store = fakeStore()
+        consumeToken(
+            {
+                location: { hash: '#t=abc123', pathname: '/', search: '' },
+                history: { replaceState: vi.fn() },
+            },
+            store,
+        )
+
+        const reloaded = consumeToken(
+            {
+                location: { hash: '', pathname: '/', search: '' },
+                history: { replaceState: vi.fn() },
+            },
+            store,
+        )
+
+        expect(reloaded).toBe('abc123')
+    })
+
+    it('prefers a fresh fragment over the one already kept', () => {
+        const store = fakeStore({ [TOKEN_KEY]: 'old' })
+        const token = consumeToken(
+            {
+                location: { hash: '#t=new', pathname: '/', search: '' },
+                history: { replaceState: vi.fn() },
+            },
+            store,
+        )
+
+        expect(token).toBe('new')
+        expect(store.data.get(TOKEN_KEY)).toBe('new')
+    })
+
+    it('is null when the tab has kept nothing', () => {
+        expect(rememberedToken(fakeStore())).toBeNull()
+        expect(rememberedToken(null)).toBeNull()
+    })
+
+    it('treats a blank kept token as none', () => {
+        expect(rememberedToken(fakeStore({ [TOKEN_KEY]: '  ' }))).toBeNull()
+    })
+
+    it('survives a storage that throws', () => {
+        const angry: TokenStore = {
+            getItem: () => {
+                throw new Error('denied')
+            },
+            setItem: () => {
+                throw new Error('denied')
+            },
+        }
+        const token = consumeToken(
+            {
+                location: { hash: '#t=abc123', pathname: '/', search: '' },
+                history: { replaceState: vi.fn() },
+            },
+            angry,
+        )
+
+        // The token in hand still works for this document.
+        expect(token).toBe('abc123')
+        expect(rememberedToken(angry)).toBeNull()
+    })
+})
+
+describe('watching for a token that arrives late', () => {
+    it('adopts a token set on the fragment after load', () => {
+        // A tab already on this origin changes only its fragment, so the document
+        // never reloads and nothing re-reads the URL by itself.
+        const listeners: Array<() => void> = []
+        const source = {
+            location: { hash: '' },
+            addEventListener: (_type: 'hashchange', listener: () => void) => {
+                listeners.push(listener)
+            },
+            removeEventListener: vi.fn(),
+        }
+        const adopt = vi.fn()
+
+        watchForToken(source, adopt)
+        source.location.hash = '#t=late'
+        for (const listener of listeners) {
+            listener()
+        }
+
+        expect(adopt).toHaveBeenCalledWith('late')
+    })
+
+    it('says nothing when the fragment has no token', () => {
+        const listeners: Array<() => void> = []
+        const source = {
+            location: { hash: '#theme=dark' },
+            addEventListener: (_type: 'hashchange', listener: () => void) => {
+                listeners.push(listener)
+            },
+            removeEventListener: vi.fn(),
+        }
+        const adopt = vi.fn()
+
+        watchForToken(source, adopt)
+        for (const listener of listeners) {
+            listener()
+        }
+
+        expect(adopt).not.toHaveBeenCalled()
+    })
+
+    it('stops listening when the returned function is called', () => {
+        const removeEventListener = vi.fn()
+        const source = {
+            location: { hash: '' },
+            addEventListener: vi.fn(),
+            removeEventListener,
+        }
+
+        const stop = watchForToken(source, vi.fn())
+        stop()
+
+        expect(removeEventListener).toHaveBeenCalledWith('hashchange', expect.any(Function))
     })
 })

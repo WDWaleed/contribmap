@@ -197,6 +197,8 @@ const REPO_DAY_LIST_IS_KNOWN: Exclude<RepoDayKey, keyof RepoDay> extends never ?
  * count should be, and nothing failed.
  */
 const CONTRIBUTION_KEYS = ['repo', 'commit_contributions', 'share', 'api', 'local'] as const
+/** The two layer counts are optional; the rest are never omitted. */
+const CONTRIBUTION_REQUIRED = ['repo', 'commit_contributions', 'share'] as const
 
 type ContributionKey = (typeof CONTRIBUTION_KEYS)[number]
 const CONTRIBUTION_LIST_IS_COMPLETE: Exclude<
@@ -311,14 +313,32 @@ describe('the year report', () => {
     it('has a distribution this build can read', () => {
         const report = golden('year_report.json') as YearReport
         for (const row of report.repos_on_text_days) {
-            assertKeys(`year_report.json contribution ${row.repo}`, row, CONTRIBUTION_KEYS)
+            assertKeys(
+                `year_report.json contribution ${row.repo}`,
+                row,
+                CONTRIBUTION_KEYS,
+                CONTRIBUTION_REQUIRED,
+            )
             // Every figure is a Stat. A bare number here is the drift this test
             // was added for, and it would print as `undefined` on the page.
-            for (const key of ['commit_contributions', 'share', 'api', 'local'] as const) {
+            for (const key of ['commit_contributions', 'share'] as const) {
                 expect(typeof row[key].value, `${row.repo}.${key}.value`).toBe('number')
                 expect(typeof row[key].provenance, `${row.repo}.${key}.provenance`).toBe(
                     'string',
                 )
+            }
+            // `api` and `local` are `Option<Stat<u32>>` on the wire and are
+            // omitted rather than zeroed when a layer does not cover the
+            // repository, so a row may carry neither. Reading one as if it were
+            // always there threw inside `StatValue` and left the page blank —
+            // which no golden could show, because a golden always has both.
+            for (const key of ['api', 'local'] as const) {
+                const stat = row[key]
+                if (stat === undefined) {
+                    continue
+                }
+                expect(typeof stat.value, `${row.repo}.${key}.value`).toBe('number')
+                expect(typeof stat.provenance, `${row.repo}.${key}.provenance`).toBe('string')
             }
         }
     })

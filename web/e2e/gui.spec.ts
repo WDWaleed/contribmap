@@ -208,3 +208,38 @@ test('a request with the token is answered', async ({ request }) => {
     expect(body.year).toBe(2027)
     expect(body.version).toMatch(/^\d+\.\d+\.\d+$/)
 })
+
+/**
+ * The two ways a browser could hold a token and still be told there was none.
+ *
+ * Both were real: the fragment was read once and cleared, so a reload found
+ * nothing, and a tab already on this origin never reloads when only the fragment
+ * changes, so a second `serve --open` reached no code that reads the URL. The
+ * token is now kept for the tab, which is what these two tests pin.
+ */
+
+test('a reload keeps the report, with nothing in the address bar', async ({ page }) => {
+    await page.goto(fixture().url)
+    await expect(page.getByRole('heading', { name: 'contribmap' })).toBeVisible()
+
+    await page.reload()
+
+    await expect(page.getByRole('heading', { name: 'contribmap' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'No token in this URL' })).toHaveCount(0)
+    // Still nothing for a screenshot or a copied link to carry (D18).
+    await expect(page).toHaveURL(`${origin()}/`)
+})
+
+test('a token arriving in the fragment of an open tab is adopted', async ({ page }) => {
+    const token = new URL(fixture().url).hash.replace('#t=', '')
+
+    // The page a reader is left with after the previous run's tab was reused.
+    await page.goto(`${origin()}/`)
+    await expect(page.getByRole('heading', { name: 'No token in this URL' })).toBeVisible()
+
+    // Only the fragment differs, so the browser does not reload the document.
+    await page.goto(`${origin()}/#t=${token}`)
+
+    await expect(page.getByRole('heading', { name: 'contribmap' })).toBeVisible()
+    await expect(page).toHaveURL(`${origin()}/`)
+})

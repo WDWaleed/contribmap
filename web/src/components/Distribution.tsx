@@ -69,14 +69,23 @@ export function Distribution({ report }: { report: YearReport }) {
                                         }}
                                     />
                                 </div>
-                                <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-                                    <span className="flex items-center gap-1">
-                                        API <StatValue stat={row.record.api} />
-                                    </span>
-                                    <span className="flex items-center gap-1">
-                                        local <StatValue stat={row.record.local} />
-                                    </span>
-                                </div>
+                                {/* Each layer is omitted, not zeroed, when it does
+                                    not cover this repository. A layer that is
+                                    simply missing must not print as a `0`. */}
+                                {row.record.api === undefined && row.record.local === undefined ? null : (
+                                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+                                        {row.record.api === undefined ? null : (
+                                            <span className="flex items-center gap-1">
+                                                API <StatValue stat={row.record.api} />
+                                            </span>
+                                        )}
+                                        {row.record.local === undefined ? null : (
+                                            <span className="flex items-center gap-1">
+                                                local <StatValue stat={row.record.local} />
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
                             </li>
                         ))}
                     </ul>

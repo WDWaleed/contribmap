@@ -262,6 +262,25 @@ the terminal graph now draws the inscription starting in column 1.
 address bar, a refused override leaving the report intact, and a report with no
 GitHub layer saying so instead of looking empty.
 
+**The owner's own run then found two more, both invisible to every test here.**
+Running the three commands below on the real project gave "No token in this URL"
+and then a blank page. Neither was reachable from a fixture: one is about how the
+browser reuses a document, the other about a field the report *omits*.
+
+| what happened | why | fixed by |
+|---|---|---|
+| a reload, or a second `--open` on the same port, said "No token in this URL" | the fragment is cleared once read, so a second document load found nothing, and a fragment-only navigation does not reload at all | keeping the token in `sessionStorage` for the tab, and adopting a `hashchange` that carries one |
+| the page was blank with three 200s in the log | `api` and `local` on a repository row are `Option<…>` and absent when a layer does not cover it; the component read `.value` regardless | typing both optional and rendering only the layers a row has |
+
+Both were reproduced in Chromium against the real binary first, and both are now
+pinned by an e2e test (`a reload keeps the report…`, `a token arriving in the
+fragment of an open tab is adopted`) and by `Panels.test.tsx`.
+
+**What this says about the rest of the checklist.** Every test in this repository
+up to here either stops before the browser or feeds the browser a payload built
+for the test. Both of the defects above lived in the gap. When adding a panel,
+run it once against the real server before believing the suite.
+
 ### Still needs the owner's eyes
 
 - The layout against the real GitHub 2027 page, which only you can compare.
@@ -278,8 +297,11 @@ GitHub layer saying so instead of looking empty.
 
 ### Notes for the next run
 
-- `contribmap serve --open` opens the URL it printed, fragment included; that
-  was broken until 2027-01-19 and is worth re-checking.
+- `contribmap serve --open` opens the URL it printed, fragment included. That was
+  broken twice: once as a bare URL, and once because a second open on the same
+  port is a fragment-only navigation that no document reload follows. Both are
+  fixed, and both have an e2e test — re-check them anyway, since a browser is
+  involved.
 - The installed binary must be rebuilt after `npm run build`: the release build
   embeds `web/dist` at compile time, and a debug build reads it from disk.
 - The e2e run takes about 30 s once the binary and the browser are built, and

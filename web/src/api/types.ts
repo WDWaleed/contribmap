@@ -126,8 +126,16 @@ export interface RepoContribution {
     commit_contributions: Stat<number>
     /** Its share of the text days' commit contributions, 0–1. */
     share: Stat<number>
-    api: Stat<number>
-    local: Stat<number>
+    /**
+     * The API's own count, when the breakdown covers this repository.
+     *
+     * Optional because the report omits it rather than sending a zero: a `null`
+     * here means "not covered", and a zero would read as "covered, and empty".
+     * Both this and `local` are `Option<Stat<u32>>` on the wire.
+     */
+    api?: Stat<number>
+    /** The clone's count, when a clone covers this repository. */
+    local?: Stat<number>
 }
 
 /** The whole year. */

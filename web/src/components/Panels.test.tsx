@@ -236,6 +236,51 @@ describe('the distribution', () => {
             screen.getByText('No commit contributions found on text days.'),
         ).toBeInTheDocument()
     })
+
+    it('draws a row that carries neither layer count', () => {
+        // Regression: `api` and `local` are optional on the wire, and the report
+        // omits them when a layer does not cover the repository. Reading one as
+        // if it were always there threw inside `StatValue` and left the whole
+        // page blank against real data, while every fixture-based test passed.
+        const [row] = REPORT.repos_on_text_days
+        if (row === undefined) {
+            throw new Error('the golden report has no contribution rows')
+        }
+        render(
+            <Distribution
+                report={{
+                    ...REPORT,
+                    repos_on_text_days: [
+                        { repo: row.repo, commit_contributions: row.commit_contributions, share: row.share },
+                    ],
+                }}
+            />,
+        )
+
+        expect(screen.getByText(row.repo)).toBeInTheDocument()
+        expect(screen.queryByText(/^API$/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/^local$/)).not.toBeInTheDocument()
+    })
+
+    it('shows only the layer a row actually has', () => {
+        const [row] = REPORT.repos_on_text_days
+        if (row === undefined || row.api === undefined) {
+            throw new Error('the golden report has no API count to borrow')
+        }
+        render(
+            <Distribution
+                report={{
+                    ...REPORT,
+                    repos_on_text_days: [
+                        { repo: row.repo, commit_contributions: row.commit_contributions, share: row.share, api: row.api },
+                    ],
+                }}
+            />,
+        )
+
+        expect(screen.getByText(/^API$/)).toBeInTheDocument()
+        expect(screen.queryByText(/^local$/)).not.toBeInTheDocument()
+    })
 })
 
 describe('the two lists of commits that do not count', () => {

@@ -3,8 +3,8 @@
  *
  * The token is a prop rather than something read here, so it is consumed exactly
  * once — in `main.tsx`, before React mounts — and a re-render cannot lose it. The
- * fragment is already cleared by then, which is why a reload asks for a new URL
- * rather than quietly working with a token the address bar no longer shows.
+ * fragment is already cleared by then; what survives is the token itself, kept in
+ * the tab's storage, so a reload still finds it with nothing in the address bar.
  *
  * Two kinds of state meet here. `phase` is what the server said. `view` is what
  * the reader asked to look at, and it lives in the query string so a reload — or

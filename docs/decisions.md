@@ -1009,3 +1009,45 @@ that has not started has no "latest day with contributions" even when its days
 are projected to be full. D14's wording says "any date". The page shows "none
 yet", which is true of GitHub's calendar; the wording in D14 is the part that is
 loose.
+
+### 2027-01-20 — The page that worked in every test and failed on real data
+
+The owner ran the three commands the manual checklist gives and got **"No token
+in this URL"**, then a blank page. Both were real, and neither could be seen by
+any test in the repository, because every test either stopped before the browser
+or fed it a fixture.
+
+**One: the fragment was single-use.** The token handshake (D18) reads the
+fragment, clears it, and keeps the token in a prop. That is right for the address
+bar and wrong for the document: a reload found an empty fragment, and a tab that
+was already on the origin never reloads when only the fragment changes, so
+opening the printed URL again reached no code that reads it. `--open` after a
+previous run is exactly that case — Windows hands out the same ephemeral port,
+so the second URL is a fragment-only navigation. Both reproduced in Chromium
+against the real binary before anything was changed.
+
+The token is now kept in `sessionStorage` for the tab, and a `hashchange` that
+carries one is adopted and reloaded into. Nothing D18 protects is weakened: the
+fragment is still cleared, the token is still in no request line, no log and no
+`Referer`, and it is gone when the tab closes. What changed is only that it
+outlives the document that read it. A tab that had a token from a previous run
+now reports `Session expired` rather than `No token`, which is the more accurate
+of the two.
+
+**Two: `api` and `local` are optional and were typed as required.**
+`RepoContribution`'s two layer counts are `Option<Stat<u32>>` with
+`skip_serializing_if`, so a repository that only the API covers arrives with no
+`local` key at all. `Distribution` rendered both unconditionally, so
+`StatValue` read `.value` of `undefined` and React unmounted the tree — a blank
+page, with three 200s in the network log.
+
+This is the same class of drift as M6.6's `commit_contributions`, and the
+contract test meant to catch it could not: it asserts against a golden, and a
+golden always has every optional field present. The test now checks the
+*required* subset and validates the two optional ones only when they appear, and
+`Distribution` omits a layer rather than printing `0` for it — "not covered" and
+"covered, and empty" are different claims.
+
+The general lesson, worth carrying into the next panel: **a fixture proves the
+shape it was built with.** The only test that would have caught either defect is
+one fed the real payload, which is what the manual checklist exists for.
