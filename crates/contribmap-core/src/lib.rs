@@ -10,9 +10,11 @@
 //! Modules are added milestone by milestone.
 
 pub mod calendar;
+pub mod calibrate;
 pub mod clock;
 pub mod config;
 pub mod github;
+pub mod levels;
 pub mod local;
 pub mod model;
 pub mod plan;

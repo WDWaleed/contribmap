@@ -227,6 +227,39 @@ pub struct CommitRecord {
     pub future: bool,
 }
 
+/// Where a day's level came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LevelValue {
+    /// GitHub's own level, copied verbatim.
+    Github(crate::calendar::GhLevel),
+    /// A model's answer, always labelled as a projection.
+    Projected {
+        /// The level, 0–4.
+        level: u8,
+        /// The model that produced it, with its parameters.
+        model: String,
+        /// Whether another admissible rule would have said otherwise.
+        uncertain: bool,
+    },
+}
+
+impl LevelValue {
+    /// The level as 0–4.
+    #[must_use]
+    pub fn level(&self) -> u8 {
+        match self {
+            LevelValue::Github(level) => level.value(),
+            LevelValue::Projected { level, .. } => *level,
+        }
+    }
+
+    /// Whether this is a projection.
+    #[must_use]
+    pub fn is_projected(&self) -> bool {
+        matches!(self, LevelValue::Projected { .. })
+    }
+}
+
 /// Which local-only terms a projection includes (D9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProjectionInclude {
