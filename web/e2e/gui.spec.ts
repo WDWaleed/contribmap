@@ -65,7 +65,9 @@ test('the graph draws a counted day and a projected day differently', async ({ p
     await page.goto(fixture().url)
     await expect(page.getByRole('heading', { name: 'contribmap' })).toBeVisible()
 
-    // Counted: GitHub's own colour, no hatch (D12).
+    // Counted, no hatch. This run is in the light theme (Playwright's default),
+    // where the light ramp's top level happens to equal the colour GitHub sends,
+    // so this line says nothing about the ramp — the dark test below does.
     const counted = cell(page, '2027-01-03').locator('rect')
     await expect(counted).toHaveAttribute('fill', '#216e39')
     await expect(cell(page, '2027-01-03').locator('[data-hatch="true"]')).toHaveCount(0)
@@ -242,4 +244,36 @@ test('a token arriving in the fragment of an open tab is adopted', async ({ page
 
     await expect(page.getByRole('heading', { name: 'contribmap' })).toBeVisible()
     await expect(page).toHaveURL(`${origin()}/`)
+})
+
+test.describe('in the dark theme', () => {
+    // The app defaults to dark unless the system asks for light, so this is the
+    // reading most readers get — and the one GitHub's returned colour string
+    // gets wrong, because that string is always the light palette.
+    test.use({ colorScheme: 'dark' })
+
+    test('an empty day is dark and a busy day is bright', async ({ page }) => {
+        await page.goto(fixture().url)
+        await expect(page.getByRole('heading', { name: 'contribmap' })).toBeVisible()
+
+        // Nothing on 2027-01-17. GitHub sends #ebedf0 here, which on a dark page
+        // read as a white square; the ramp's bottom is what it should be.
+        await expect(cell(page, '2027-01-17').locator('rect')).toHaveAttribute(
+            'fill',
+            '#151b23',
+        )
+
+        // Twelve on 2027-01-03. GitHub sends #216e39 — its *light* top level,
+        // which on a dark page was barely distinguishable from the quiet days.
+        await expect(cell(page, '2027-01-03').locator('rect')).toHaveAttribute(
+            'fill',
+            '#56d364',
+        )
+
+        // And the ramp is still a ramp: the light-theme colours are gone.
+        await expect(cell(page, '2027-01-17').locator('rect')).not.toHaveAttribute(
+            'fill',
+            '#ebedf0',
+        )
+    })
 })

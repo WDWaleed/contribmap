@@ -12,6 +12,8 @@ import { fireEvent, render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { EffectiveConfig, YearReport } from '../api/types'
+import { LEVEL_INDEX } from '../lib/levels'
+import { LIGHT_RAMP } from '../lib/palette'
 import { Graph } from './Graph'
 
 const GOLDEN = resolve(
@@ -40,6 +42,7 @@ function draw(overrides: Partial<Parameters<typeof Graph>[0]> = {}) {
         <Graph
             report={REPORT}
             palette={PALETTE}
+            theme="dark"
             mode="projected"
             showLetters={false}
             {...overrides}
@@ -85,11 +88,50 @@ describe('the year graph', () => {
         })
     })
 
-    it('keeps the colour GitHub returned for a counted day', () => {
-        // §0 rule 11: a counted cell is never repainted with a palette colour.
+    it('paints a counted day from its level, not from the colour GitHub sent', () => {
+        // The API returns its *light* ramp whatever the page's theme is, so
+        // painting it verbatim put a dark green on a busy day in dark mode. The
+        // level is the part of the answer that means something.
         const { container } = draw()
+        const day = REPORT.days.find((entry) => entry.date === '2027-01-03')
+        const level = LEVEL_INDEX[day?.actual?.level ?? 'NONE']
         const rect = cell(container, '2027-01-03').querySelector('rect')
-        expect(rect?.getAttribute('fill')).toBe('#40c463')
+
+        expect(rect?.getAttribute('fill')).toBe(PALETTE[`l${String(level)}` as keyof typeof PALETTE])
+        expect(rect?.getAttribute('fill')).not.toBe(day?.actual?.color)
+    })
+
+    it('paints a quiet day dark, not GitHub&rsquo;s near-white', () => {
+        // 2027-02-15 has nothing on it. GitHub sends `#ebedf0`, which is the
+        // right colour for a light page and a pale grid on a dark one.
+        const { container } = draw({ mode: 'actual' })
+        const rect = cell(container, '2027-02-15').querySelector('rect')
+
+        expect(rect?.getAttribute('fill')).toBe(PALETTE.l0)
+        expect(rect?.getAttribute('fill')).not.toBe('#ebedf0')
+    })
+
+    it('uses the light ramp in the light theme', () => {
+        const { container } = draw({ theme: 'light' })
+        const day = REPORT.days.find((entry) => entry.date === '2027-01-03')
+        const level = LEVEL_INDEX[day?.actual?.level ?? 'NONE']
+        const rect = cell(container, '2027-01-03').querySelector('rect')
+
+        expect(rect?.getAttribute('fill')).toBe(
+            LIGHT_RAMP[`l${String(level)}` as keyof typeof LIGHT_RAMP],
+        )
+    })
+
+    it('paints a projected day from its projected level', () => {
+        // 2027-01-04: 5 counted, 6 projected, so the hatch and the projected
+        // level decide the colour rather than the counted one.
+        const { container } = draw()
+        const day = REPORT.days.find((entry) => entry.date === '2027-01-04')
+        const rect = cell(container, '2027-01-04').querySelector('rect')
+
+        expect(rect?.getAttribute('fill')).toBe(
+            PALETTE[`l${String(day?.projected.level ?? 0)}` as keyof typeof PALETTE],
+        )
     })
 
     it('rings a text day', () => {

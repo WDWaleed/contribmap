@@ -1051,3 +1051,40 @@ golden always has every optional field present. The test now checks the
 The general lesson, worth carrying into the next panel: **a fixture proves the
 shape it was built with.** The only test that would have caught either defect is
 one fed the real payload, which is what the manual checklist exists for.
+
+### 2027-01-21 — Cells are painted from the level, not from GitHub's colour string (D12 amended)
+
+The owner reported two things about the graph in `actual` and `projected`: every
+square was white by default, and days with real contributions came out dark
+green. They are one defect seen twice.
+
+GitHub's calendar API returns its **light** ramp whatever theme the page is in —
+`#ebedf0` for a day with nothing, `#216e39` for the top level. D12 said to paint
+actual cells with that string verbatim, which is right on a light page and wrong
+on a dark one in both directions: an empty day came out near-white on `#0d1117`,
+and a twelve-contribution day came out in the darkest green on the ramp, reading
+as quieter than a day with two.
+
+Cells are now painted from the **level** GitHub returned, through the ramp for
+the current theme. The level is the part of the answer that carries meaning; the
+string is one theme's rendering of it. In light mode nothing changes to look at,
+because the light ramp's top level *is* `#216e39` — which is exactly why the
+defect survived a suite that ran in Playwright's default light scheme.
+
+Two ramps, one of them written twice. The dark ramp is the configured
+`[palette]`, which is the palette the tool was designed against and what the
+terminal has always used. The light ramp is a constant in `lib/palette.ts` and a
+block of custom properties in `index.css`, because the graph needs real hex
+values to decide which ink a cell's ring should be and a stylesheet cannot be
+read at build time. `lib/palette.test.ts` parses `index.css` and fails if the two
+disagree, so the duplication is pinned rather than trusted.
+
+**The terminal never had this bug**, which is the useful part of the finding: it
+paints every cell from the palette by level and has since M4. The GUI was the
+outlier, and D12's clause about actual cells described something only the GUI
+did. The clause is amended rather than left to contradict the code.
+
+The raw string is still shown in the day drawer, labelled as what GitHub
+returned, because it is evidence — it is just no longer what the cell is painted
+with, and the swatch beside it now uses the same ramp as the graph so the two
+cannot disagree.

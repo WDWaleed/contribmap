@@ -29,6 +29,7 @@ import {
     shortSha,
 } from '../lib/day'
 import { LEVEL_INDEX } from '../lib/levels'
+import { levelVariable } from '../lib/palette'
 import { Marker, ProvenanceBadge } from './Badge'
 
 /** Everything inside the dialog that a Tab may land on. */
@@ -189,9 +190,15 @@ function Actual({ detail }: { detail: DayDetail }) {
                         <span
                             aria-hidden="true"
                             className="size-3 rounded-sm border border-edge"
-                            style={{ backgroundColor: detail.actual.color }}
+                            // The theme's own ramp, so the swatch matches the cell
+                            // in the graph. GitHub's returned string is printed
+                            // beside it, but it is always the light palette and is
+                            // not what the cell is painted with.
+                            style={{ backgroundColor: levelVariable(LEVEL_INDEX[detail.actual.level]) }}
                         />
-                        <code className="text-xs text-muted">{detail.actual.color}</code>
+                        <code className="text-xs text-muted" title="the colour GitHub returned">
+                            {detail.actual.color}
+                        </code>
                         <ProvenanceBadge provenance={detail.actual.provenance} />
                     </p>
                     {detail.repos_api.length === 0 ? null : (

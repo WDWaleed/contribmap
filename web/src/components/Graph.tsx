@@ -2,10 +2,14 @@
  * The year as GitHub draws it, with every guess made visible as one.
  *
  * The rule this component exists to keep is §0 rule 11: a counted cell and a
- * projected cell must never look alike. So a counted cell carries the colour
- * GitHub itself returned, and a projected cell carries a palette colour *and* a
- * hatch — colour alone would fail a reader who cannot separate the two greens,
- * and it would fail the one who trusts the picture.
+ * projected cell must never look alike. Colour cannot carry that on its own —
+ * both are painted from the same ramp — so a projected cell is hatched, and the
+ * hatch is what a reader who cannot separate two greens can still see.
+ *
+ * Cells are painted from the **level** GitHub returned, through this theme's
+ * ramp, not from the colour string it sent beside it. That string is always the
+ * light palette, which in dark mode made a quiet day near-white and a busy day
+ * dark green (see `lib/palette.ts`).
  *
  * Marking is likewise never colour alone: a text day is ringed, a day the plan
  * has lost or is about to lose is ringed in a different stroke, and a future day
@@ -14,10 +18,13 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 
-import type { DayReport, EffectiveConfig, YearReport } from '../api/types'
+import type { DayReport, YearReport } from '../api/types'
 import { inkOn } from '../lib/contrast'
 import { ROWS, WEEKDAYS, cellOf, monthLabels, shift } from '../lib/grid'
-import { LEVEL_INDEX, levelIndex } from '../lib/levels'
+import { LEVEL_INDEX } from '../lib/levels'
+import { colourOf, rampFor } from '../lib/palette'
+import type { Palette } from '../lib/palette'
+import type { Theme } from '../theme'
 import type { ViewMode } from '../lib/view'
 
 /** One cell's geometry, in user units. */
@@ -48,7 +55,10 @@ export interface GraphHandle {
 /** What the graph needs. */
 export interface GraphProps {
     report: YearReport
-    palette: EffectiveConfig['palette']
+    /** The dark ramp, from the configuration. The light one is fixed. */
+    palette: Palette
+    /** Which ramp to paint with. */
+    theme: Theme
     mode: ViewMode
     /** Draw a `T` on text days, for readers who cannot see the ring. */
     showLetters: boolean
@@ -63,9 +73,9 @@ interface Paint {
     glyph?: string | undefined
 }
 
-/** The palette entry for a level. */
-function levelKey(level: number): keyof EffectiveConfig['palette'] {
-    return `l${String(levelIndex(level))}` as keyof EffectiveConfig['palette']
+/** The colour of a counted day: its level, through the ramp. */
+function countedFill(day: DayReport, ramp: Palette): string {
+    return day.actual === undefined ? ramp.l0 : colourOf(ramp, LEVEL_INDEX[day.actual.level])
 }
 
 /** `diff` mode's three marks, as the command line draws them. */
@@ -83,27 +93,28 @@ function diffGlyph(day: DayReport): string | undefined {
 }
 
 /** How a day is filled in a given reading. */
-function paintOf(day: DayReport, mode: ViewMode, palette: EffectiveConfig['palette']): Paint {
+function paintOf(day: DayReport, mode: ViewMode, ramp: Palette): Paint {
     if (mode === 'diff') {
-        return { fill: palette.l0, hatched: false, glyph: diffGlyph(day) }
+        return { fill: ramp.l0, hatched: false, glyph: diffGlyph(day) }
     }
     if (mode === 'plan') {
         // The plan names text days, not counts; the intended level of a text day
         // is the top one, because the target is what earns it.
         return {
-            fill: day.role === 'text' ? palette.l4 : palette.l0,
+            fill: day.role === 'text' ? ramp.l4 : ramp.l0,
             hatched: false,
         }
     }
     if (mode === 'actual') {
-        return { fill: day.actual?.color ?? palette.l0, hatched: false }
+        return { fill: countedFill(day, ramp), hatched: false }
     }
-    // projected: a day where the projection agrees with GitHub keeps GitHub's own
-    // colour, so a projection can never repaint a counted day (D9).
+    // projected: a day where the projection agrees with GitHub keeps the colour
+    // its counted level earns, so a projection can never repaint a counted day
+    // (D9) — only the hatch can tell the two readings apart.
     if (day.actual && day.projected.count === day.actual.count) {
-        return { fill: day.actual.color, hatched: false }
+        return { fill: countedFill(day, ramp), hatched: false }
     }
-    return { fill: palette[levelKey(day.projected.level)], hatched: true }
+    return { fill: colourOf(ramp, day.projected.level), hatched: true }
 }
 
 /** The stroke a day earns, if any. */
@@ -152,7 +163,16 @@ function labelOf(day: DayReport, model: string): string {
 }
 
 /** The year graph. */
-export function Graph({ report, palette, mode, showLetters, onOpenDay, ref }: GraphProps) {
+export function Graph({
+    report,
+    palette,
+    theme,
+    mode,
+    showLetters,
+    onOpenDay,
+    ref,
+}: GraphProps) {
+    const ramp = rampFor(theme, palette)
     const dates = useMemo(() => report.days.map((day) => day.date), [report.days])
     const byDate = useMemo(
         () => new Map(report.days.map((day) => [day.date, day])),
@@ -237,7 +257,8 @@ export function Graph({ report, palette, mode, showLetters, onOpenDay, ref }: Gr
         <figure className="m-0 flex flex-col gap-2">
             <figcaption className="sr-only">
                 Contribution graph for {String(report.year)}: {String(report.days.length)} days,
-                counted cells in GitHub&rsquo;s own colours, projected cells hatched.
+                counted cells painted from GitHub&rsquo;s level in this theme&rsquo;s palette,
+                projected cells hatched.
             </figcaption>
             <div className="overflow-x-auto">
                 <svg
@@ -273,7 +294,7 @@ export function Graph({ report, palette, mode, showLetters, onOpenDay, ref }: Gr
                         const { column, row } = cellOf(day.date, report.grid)
                         const x = LEFT + column * STEP
                         const y = TOP + row * STEP
-                        const paint = paintOf(day, mode, palette)
+                        const paint = paintOf(day, mode, ramp)
                         const stroke = strokeOf(day, paint.fill)
                         // A commit dated in the future — what GitHub has not
                         // counted yet. Marking every day after today would put a
@@ -359,14 +380,14 @@ export function Graph({ report, palette, mode, showLetters, onOpenDay, ref }: Gr
                     })}
                 </svg>
             </div>
-            <Legend palette={palette} mode={mode} />
+            <Legend palette={ramp} mode={mode} />
         </figure>
     )
 }
 
 /** Less → More, and what the hatch means. */
-function Legend({ palette, mode }: { palette: EffectiveConfig['palette']; mode: ViewMode }) {
-    const keys: (keyof EffectiveConfig['palette'])[] = ['l0', 'l1', 'l2', 'l3', 'l4']
+function Legend({ palette, mode }: { palette: Palette; mode: ViewMode }) {
+    const keys: (keyof Palette)[] = ['l0', 'l1', 'l2', 'l3', 'l4']
     return (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
             <span className="flex items-center gap-1">

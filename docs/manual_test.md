@@ -284,12 +284,15 @@ run it once against the real server before believing the suite.
 ### Still needs the owner's eyes
 
 - The layout against the real GitHub 2027 page, which only you can compare.
-- **Colour in the dark theme.** GitHub's API returns its *light* palette
-  (`#ebedf0` for a day with nothing, `#216e39` for the top level). The page uses
-  those colours verbatim for counted days (D12), so in dark mode an empty year
-  draws as a pale grid. Whether to substitute the palette's `l0` for a
-  zero-count day is a decision, not a bug fix — it changes what "GitHub's own
-  colour" means.
+- **Colour, settled 2027-01-21 but worth a look.** The owner reported that empty
+  days drew near-white and busy days dark green in dark mode. Both were GitHub's
+  *light* ramp being painted verbatim; cells are now painted from the level
+  through the theme's ramp (D12, amended). Verified in a browser at `#0d1117`:
+  an empty day is `#151b23` and a twelve-contribution day is `#56d364`, and the
+  light theme is unchanged to look at. What still wants your eye is whether the
+  ramp reads well on your own display, and whether you would rather the
+  configured `[palette]` governed light mode too — it does not, because a light
+  page needs GitHub's light colours.
 - Whether the *refresh* button and the stale state behave as described above
   with the network actually off.
 - A narrow window on your own display, and a keyboard-only pass at your own

@@ -123,6 +123,7 @@ export function Shell({
                 ref={graph}
                 report={report}
                 palette={config.palette}
+                theme={theme}
                 mode={view.mode}
                 showLetters={view.letters}
                 onOpenDay={onOpenDay}
