@@ -5,6 +5,11 @@ is wrong today, what fixing it buys, and how it would be built — enough to pic
 up cold. Defects are in [`issues.md`](issues.md); planned work is in
 [`../implementation.md`](../implementation.md).
 
+**Status:** complete. Both entries below were built as M4.8 in `96eed61`; neither
+is outstanding. The text is kept as the design record — why `certain` rather than
+`projected`, and why the plan never writes — because those reasons are not
+visible in the code alone.
+
 ---
 
 ## The shape of the problem
@@ -29,7 +34,10 @@ day over its target.
 
 ---
 
-## 1. `contribmap plan` — report the budget, read-only
+## 1. `contribmap plan` — report the budget, read-only — ✅ done
+
+> Implemented in `96eed61`: `contribmap plan [--json] [--date]`, with `Budget`
+> and `summarise` in `crates/contribmap-core/src/plan.rs`.
 
 ### The problem
 
@@ -138,7 +146,11 @@ stays a document, not a database.
 
 ---
 
-## 2. `check` — refuse a push that takes a day over its target
+## 2. `check` — refuse a push that takes a day over its target — ✅ done
+
+> Implemented in `96eed61`: `budget_exceeded` is emitted from `analyse` and
+> flows through the existing exit-code precedence, so it exits 3 without
+> `--strict`.
 
 ### The problem
 
@@ -207,10 +219,11 @@ nothing depends on it.
 
 ## Where this fits
 
-Both are small — `Budget` is arithmetic over values the views already hold, and
-the check is one rule over it — and neither depends on the server.
+Both were small — `Budget` is arithmetic over values the views already hold, and
+the check is one rule over it — and neither depends on the server. They landed as
+M4.8, before M5.
 
-The natural place is a short `M4.8` before M5, for one reason: `Budget` is the
-shape M5's API should serve and M6's GUI should draw. Settling it now means one
-implementation rather than three, and the GUI inherits a correct notion of "how
-much room is left on this day" instead of re-deriving one.
+That placement still matters: `Budget` is the shape M5's API should serve and M6's
+GUI should draw. Having it settled means one implementation rather than three, and
+the GUI inherits a correct notion of "how much room is left on this day" instead
+of re-deriving one.
