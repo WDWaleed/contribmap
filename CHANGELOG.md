@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-21
+
+The browser. `contribmap serve` had an API and a placeholder page; it now has a
+page: the year drawn as a contribution graph, with every projection hatched and
+every number carrying where it came from. Nothing about what the numbers *mean*
+changed — this release is about being able to look at them without a terminal.
+
+### Added
+
+- The web interface: a year contribution graph laid out the way GitHub draws it,
+  with text days ringed, days the plan has lost or is about to lose ringed in
+  their own strokes, and future-dated commits marked with a corner dot.
+- Controls for the target, the layers, what the projection includes, the level
+  model and the view mode (`actual`, `projected`, `plan`, `diff`). An override
+  the server will not apply is refused with `unsupported_override` and the report
+  stays on screen rather than disappearing.
+- A day drawer with four separate sections — what GitHub counted, what the clones
+  hold, what the model expects, and what the two layers could not reconcile —
+  fetched per day so a day's evidence is not carried in the year report.
+- Summary, warnings and distribution panels: the figures the command line prints,
+  each with its provenance badge; every warning with a severity and a jump to the
+  day it is about; and commit contributions per repository, labelled commit-only
+  because neither layer attributes an issue or a review to a repository.
+- Dark and light themes, following `prefers-color-scheme` on first load and
+  remembered per tab afterwards.
+- Keyboard access throughout: a roving tabindex across the graph, arrows to move
+  by day and week, Home and End for the year's ends, Enter and Space to open a
+  day, and focus returning to the cell a drawer was opened from.
+- An end-to-end suite (Chromium, a real server, real git, a fake GitHub) and a
+  contract test that pins the shapes the page reads against the goldens.
+
+### Changed
+
+- **Cells are painted from the level GitHub returned, through the palette for the
+  current theme** (D12, amended). The API returns its *light* ramp whatever theme
+  the page is in, so painting that string verbatim — which is what D12 said —
+  put a near-white square on a quiet day and a dark green on a busy one in dark
+  mode. The configured `[palette]` governs the dark theme and GitHub's light ramp
+  the light one; the terminal already worked this way.
+
 ### Fixed
 
 - `allow_local_fallback` now does what D16 says. It was read from the
@@ -18,6 +58,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `actual_unavailable` banner when the flag is set, and still refuses — with the
   instruction that says how to continue — when it is not. `source = "github"` is
   unchanged: there is no local half to fall back to.
+- The page said "No token in this URL" after a reload, and after a second
+  `serve --open` on a port a tab was already showing. The fragment is cleared as
+  soon as it is read, so a second load of the document had nothing to find, and a
+  tab already on the origin does not reload when only the fragment changes.
+- The page went blank against real data with three 200s in the network log:
+  `api` and `local` on a repository row are omitted when a layer does not cover
+  that repository, and the distribution panel read `.value` of `undefined`. A
+  layer that is not covered is now left out rather than drawn as a zero.
+
+### Security
+
+- The per-run token is kept for the tab in `sessionStorage` instead of only in
+  memory. It outlives the document so a reload works, and it still reaches no
+  request line, no server log, no `Referer` and no address bar; it is per-origin,
+  per-tab, and gone when the tab closes.
 
 ## [0.5.0] - 2027-01-18
 
@@ -271,7 +326,8 @@ and two commands that let the user check the tool against their own profile.
   before it reaches the network, because a classic token would carry write
   access.
 
-[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/WDWaleed/contribmap/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/WDWaleed/contribmap/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/WDWaleed/contribmap/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/WDWaleed/contribmap/compare/v0.2.0...v0.3.0
