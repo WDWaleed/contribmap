@@ -64,10 +64,36 @@ M1.3 and M1.4 have to separate them — see `docs/decisions.md`.
 |---|---|---|
 | `issueContributionsByRepository` | yes | with `maxRepositories: 1` |
 | `pullRequestContributionsByRepository` | yes | with `maxRepositories: 1` |
-| `pullRequestReviewContributions` | not probed | M7 territory |
-| `repositoryContributions` | not probed | M7 territory |
-| fork / discussion contribution fields | partial | `isFork` and `parent` are readable; discussion contributions were not probed |
+| `pullRequestReviewContributionsByRepository` | yes | re-probed 2026-12-13 for M7.2 |
+| `repositoryContributions` | yes | re-probed 2026-12-13 for M7.2. There is **no** `repositoryContributionsByRepository`: a created repository is its own repository, so the bare connection is the only shape GitHub offers |
+| fork / discussion contribution fields | **no** | `isFork` and `parent` are readable, but no contribution field names a fork or a discussion. They are *not individually retrievable* and stay in the remainder (M7.2) |
 | `Repository` Pages field | **no** | no field whose name contains "pages" appears on `Repository`, so `gh-pages` commits stay `uncertain` (D4) |
+
+### Per-type detail (probed 2026-12-13 for M7.2)
+
+Asked of the schema rather than assumed, because three guesses were wrong and a
+wrong fragment name rejects the whole query:
+
+- **`ContributionsCollection` contribution fields**, as reported by
+  introspection: `commitContributionsByRepository`, `issueContributions`,
+  `issueContributionsByRepository`, `pullRequestContributions`,
+  `pullRequestContributionsByRepository`, `pullRequestReviewContributions`,
+  `pullRequestReviewContributionsByRepository`, `repositoryContributions`,
+  plus `hasAnyContributions`, `hasAnyRestrictedContributions` and
+  `restrictedContributionsCount`.
+- **`Contribution` union members**: `CreatedCommitContribution`,
+  `CreatedIssueContribution`, `CreatedPullRequestContribution`,
+  **`CreatedPullRequestReviewContribution`**, `CreatedRepositoryContribution`,
+  `JoinedGitHubContribution`, `RestrictedContribution`. The review member is
+  *Created*PullRequestReviewContribution — `PullRequestReviewContribution` is
+  not a type, and naming it fails the query.
+- **All four `total*Contributions` aggregates** come back on one window. On the
+  probed account: issues 0, pull requests 0, reviews 0, repositories created 9.
+- **Titles are available**: a document naming `issue { title url }`,
+  `pullRequest { title url }` and `repository { nameWithOwner url }` under the
+  four fragment conditions parses and returns, so M7.3 can name an itemised
+  contribution. Only one of the four connections had a node to inspect on this
+  account, which is a fact about the account, not about the schema.
 
 ## Verdict
 

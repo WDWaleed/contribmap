@@ -8,11 +8,13 @@ pub mod cache;
 pub mod calendar;
 pub mod client;
 pub mod repos;
+pub mod types;
 pub mod verify;
 
 pub use auth::{redact_token, Gh, ProcessGh, Secret, Token, TokenKind};
 pub use calendar::{fetch as fetch_calendar, MAX_SPAN_DAYS};
 pub use client::{Client, Response, Viewer};
+pub use types::{ContributionType, TypeBreakdown, TypeContribution, Unattributed};
 pub use verify::{run as verify, Report, Verdict};
 
 use chrono::{DateTime, Utc};

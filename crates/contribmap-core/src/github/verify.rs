@@ -97,6 +97,67 @@ const OCCURRED: &str = r#"query VerifyOccurred($from: DateTime!, $to: DateTime!)
   }
 }"#;
 
+/// The two types the relationship probe does not cover, plus the four totals
+/// M7.2 cross-checks against (M7.2).
+const TYPES_TOTALS: &str = r#"query VerifyTypes($from: DateTime!, $to: DateTime!) {
+  viewer {
+    contributionsCollection(from: $from, to: $to) {
+      totalIssueContributions
+      totalPullRequestContributions
+      totalPullRequestReviewContributions
+      totalRepositoryContributions
+      pullRequestReviewContributionsByRepository(maxRepositories: 1) {
+        repository { nameWithOwner }
+        contributions(first: 1) { totalCount }
+      }
+      repositoryContributions(first: 1) { totalCount }
+    }
+  }
+}"#;
+
+/// Whether each type's nodes carry the title and url M7.3 puts in the drawer.
+///
+/// The unions are named from GitHub's schema; a wrong name fails the whole
+/// document, which is why this is probed separately from the totals above —
+/// one failure must not hide the other answer.
+const TYPE_NODES: &str = r#"query VerifyTypeNodes($from: DateTime!, $to: DateTime!) {
+  viewer {
+    contributionsCollection(from: $from, to: $to) {
+      issueContributionsByRepository(maxRepositories: 1) {
+        contributions(first: 1) {
+          nodes { occurredAt ... on CreatedIssueContribution { issue { title url } } }
+        }
+      }
+      pullRequestContributionsByRepository(maxRepositories: 1) {
+        contributions(first: 1) {
+          nodes { occurredAt ... on CreatedPullRequestContribution { pullRequest { title url } } }
+        }
+      }
+      pullRequestReviewContributionsByRepository(maxRepositories: 1) {
+        contributions(first: 1) {
+          nodes { occurredAt ... on CreatedPullRequestReviewContribution { pullRequest { title url } } }
+        }
+      }
+      repositoryContributions(first: 1) {
+        nodes { occurredAt ... on CreatedRepositoryContribution { repository { nameWithOwner url } } }
+      }
+    }
+  }
+}"#;
+
+/// Every contribution field `ContributionsCollection` actually has, and every
+/// member of the `Contribution` union.
+///
+/// M7.2 asks whether forks and discussions are retrievable. Rather than guess
+/// a field name and call a rejected query "not retrievable", the schema is
+/// asked directly, so the answer in `docs/github_verification.md` is what
+/// GitHub says rather than what this version assumed — and the union members
+/// are the fragment conditions a per-type query is allowed to name.
+const COLLECTION_FIELDS: &str = r#"query VerifySchema {
+  collection: __type(name: "ContributionsCollection") { fields { name } }
+  contribution: __type(name: "Contribution") { possibleTypes { name } }
+}"#;
+
 const REPOSITORY_FIELDS: &str = r#"query VerifyRepositoryFields {
   __type(name: "Repository") { fields { name } }
 }"#;
@@ -352,6 +413,9 @@ pub fn run(
     battery.probe_repositories();
     battery.probe_organizations();
     battery.probe_issue_and_pull_requests();
+    battery.probe_per_type_detail();
+    battery.probe_type_nodes();
+    battery.probe_collection_fields();
     battery.probe_occurred_at();
     battery.probe_repository_fields();
 
@@ -396,6 +460,15 @@ struct Facts {
     org_membership: bool,
     issue_pr_readable: bool,
     occurred_readable: bool,
+    /// The two types the relationship probe does not cover (M7.2).
+    review_readable: bool,
+    repository_creation_readable: bool,
+    /// The four `total*Contributions` aggregates, when they came back.
+    type_totals: Option<[u64; 4]>,
+    /// Whether each type's nodes carry a title and a url (M7.3).
+    type_nodes: Option<[bool; 4]>,
+    /// Contribution fields the collection really has (forks, discussions).
+    collection_fields: Vec<String>,
     pages_fields: Vec<String>,
 }
 
@@ -1046,6 +1119,222 @@ impl Battery<'_> {
             }
             Err(error) => self.record(
                 "issue and pull request contributions",
+                Outcome::Fail,
+                error.to_string(),
+            ),
+        }
+    }
+
+    /// Whether reviews and repository creation are readable, and whether the
+    /// four per-type totals come back (M7.2).
+    fn probe_per_type_detail(&mut self) {
+        let (from, to) = self.window(365);
+        match self.client.graphql(
+            TYPES_TOTALS,
+            json!({ "from": stamp(from), "to": stamp(to) }),
+        ) {
+            Ok(response) => {
+                let collection = response
+                    .data
+                    .get("viewer")
+                    .and_then(|viewer| viewer.get("contributionsCollection"));
+                let review = collection
+                    .and_then(|collection| {
+                        collection.get("pullRequestReviewContributionsByRepository")
+                    })
+                    .is_some();
+                let creation = collection
+                    .and_then(|collection| collection.get("repositoryContributions"))
+                    .is_some();
+                self.facts.review_readable = review;
+                self.facts.repository_creation_readable = creation;
+                self.record(
+                    "review and repository-creation contributions",
+                    if review && creation {
+                        Outcome::Pass
+                    } else {
+                        Outcome::Fail
+                    },
+                    format!(
+                        "`pullRequestReviewContributionsByRepository`: {}; \
+                         `repositoryContributions`: {}",
+                        if review { "readable" } else { "not readable" },
+                        if creation { "readable" } else { "not readable" }
+                    ),
+                );
+
+                let totals = collection.map(|collection| {
+                    [
+                        "totalIssueContributions",
+                        "totalPullRequestContributions",
+                        "totalPullRequestReviewContributions",
+                        "totalRepositoryContributions",
+                    ]
+                    .map(|field| collection.get(field).and_then(Value::as_u64))
+                });
+                let present: Option<[u64; 4]> = totals.and_then(|fields| {
+                    let mut out = [0_u64; 4];
+                    for (slot, field) in out.iter_mut().zip(fields) {
+                        *slot = field?;
+                    }
+                    Some(out)
+                });
+                self.facts.type_totals = present;
+                self.record(
+                    "per-type totals",
+                    if present.is_some() {
+                        Outcome::Pass
+                    } else {
+                        Outcome::Fail
+                    },
+                    match present {
+                        Some([issues, pulls, reviews, created]) => format!(
+                            "issues {issues}, pull requests {pulls}, reviews {reviews}, \
+                             repositories created {created}"
+                        ),
+                        None => {
+                            "one or more `total*Contributions` fields was absent or not a number"
+                                .to_string()
+                        }
+                    },
+                );
+            }
+            Err(error) => {
+                self.record(
+                    "review and repository-creation contributions",
+                    Outcome::Fail,
+                    error.to_string(),
+                );
+                self.record("per-type totals", Outcome::Fail, error.to_string());
+            }
+        }
+    }
+
+    /// Whether each type's nodes carry a title and a url, which is what M7.3
+    /// needs to put a name against an itemised contribution.
+    fn probe_type_nodes(&mut self) {
+        let (from, to) = self.window(365);
+        match self
+            .client
+            .graphql(TYPE_NODES, json!({ "from": stamp(from), "to": stamp(to) }))
+        {
+            Ok(response) => {
+                let collection = response
+                    .data
+                    .get("viewer")
+                    .and_then(|viewer| viewer.get("contributionsCollection"));
+                let fields = [
+                    "issueContributionsByRepository",
+                    "pullRequestContributionsByRepository",
+                    "pullRequestReviewContributionsByRepository",
+                    // Repository creation has no `ByRepository` connection: a
+                    // created repository is its own repository, so the bare
+                    // connection is the only shape GitHub offers.
+                    "repositoryContributions",
+                ];
+                let mut titles = [false; 4];
+                for (slot, field) in titles.iter_mut().zip(fields) {
+                    *slot = collection
+                        .and_then(|collection| collection.get(field))
+                        .and_then(|connection| {
+                            connection
+                                .get("contributions")
+                                .and_then(|contributions| contributions.get("nodes"))
+                                .or_else(|| connection.get("nodes"))
+                        })
+                        .and_then(Value::as_array)
+                        .and_then(|nodes| nodes.first())
+                        .is_some_and(|node| node.get("occurredAt").is_some());
+                }
+                self.facts.type_nodes = Some(titles);
+                let found = titles.iter().filter(|found| **found).count();
+                // A document that parsed at all proves every fragment condition
+                // and every selection inside it is valid: GraphQL rejects the
+                // whole query otherwise. What `found` adds is only how many
+                // types had a node to look at, which is a fact about the
+                // account, not about the schema.
+                self.record(
+                    "per-type node fields",
+                    Outcome::Pass,
+                    format!(
+                        "all four fragment selections were accepted; {found} of 4 had a node \
+                         to inspect (the others are empty for this account)"
+                    ),
+                );
+            }
+            Err(error) => self.record("per-type node fields", Outcome::Fail, error.to_string()),
+        }
+    }
+
+    /// Which contribution fields the collection actually has, so forks and
+    /// discussions are reported from the schema rather than assumed.
+    fn probe_collection_fields(&mut self) {
+        match self.client.graphql(COLLECTION_FIELDS, json!({})) {
+            Ok(response) => {
+                let mut found: Vec<String> = response
+                    .data
+                    .get("collection")
+                    .and_then(|kind| kind.get("fields"))
+                    .and_then(Value::as_array)
+                    .map(|fields| {
+                        fields
+                            .iter()
+                            .filter_map(|field| field.get("name").and_then(Value::as_str))
+                            .filter(|name| {
+                                name.contains("Contributions") && !name.starts_with("total")
+                            })
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                found.sort();
+
+                let mut unions: Vec<String> = response
+                    .data
+                    .get("contribution")
+                    .and_then(|kind| kind.get("possibleTypes"))
+                    .and_then(Value::as_array)
+                    .map(|types| {
+                        types
+                            .iter()
+                            .filter_map(|kind| kind.get("name").and_then(Value::as_str))
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                unions.sort();
+
+                let forks = found.iter().any(|name| name.contains("Fork"));
+                let discussions = found.iter().any(|name| name.contains("Discussion"));
+                self.facts.collection_fields = found.clone();
+                self.record(
+                    "fork and discussion contributions",
+                    Outcome::Pass,
+                    format!(
+                        "fork contributions: {}; discussion contributions: {}",
+                        if forks {
+                            "retrievable"
+                        } else {
+                            "not retrievable"
+                        },
+                        if discussions {
+                            "retrievable"
+                        } else {
+                            "not retrievable"
+                        }
+                    ),
+                );
+                // The names themselves, because M7.2 has to write a query
+                // against them and guessing one costs a rejected request.
+                self.record("contribution field names", Outcome::Pass, found.join(", "));
+                self.record(
+                    "contribution union members",
+                    Outcome::Pass,
+                    unions.join(", "),
+                );
+            }
+            Err(error) => self.record(
+                "fork and discussion contributions",
                 Outcome::Fail,
                 error.to_string(),
             ),
