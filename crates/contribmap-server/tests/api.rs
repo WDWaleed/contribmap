@@ -30,6 +30,26 @@ async fn the_year_payload_is_the_exported_document_byte_for_byte() {
 }
 
 #[tokio::test]
+async fn the_report_timestamp_belongs_to_the_snapshot_not_to_the_clock() {
+    // Why this test exists: `generated_at` used to be stamped inside `inputs()`
+    // for any run without a GitHub layer, so every call returned a fresh time.
+    // The byte-for-byte test above then depended on both halves landing in the
+    // same wall-clock second — it passed on a fast machine and failed on a slow
+    // one. Crossing a second boundary makes that failure deterministic.
+    let shared = state();
+    let run = shared.run();
+    let first = contribmap_core::report::to_json(&run.report()).expect("the document");
+
+    tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
+
+    let second = contribmap_core::report::to_json(&run.report()).expect("the document");
+    assert_eq!(
+        first, second,
+        "one snapshot must serialise identically twice, a second apart"
+    );
+}
+
+#[tokio::test]
 async fn the_day_payload_is_the_day_detail() {
     let shared = state();
     let date = chrono::NaiveDate::from_ymd_opt(2027, 3, 7).expect("a date");

@@ -111,6 +111,16 @@ pub struct Run {
     pub calibration: Option<Calibration>,
     /// When GitHub's figures were fetched.
     pub fetched_at: Option<DateTime<Utc>>,
+    /// When this run was built.
+    ///
+    /// The report's `generated_at` describes the snapshot, not the moment
+    /// somebody asked for it. It used to be `self.fetched_at.unwrap_or_else(Utc::now)`
+    /// evaluated inside `inputs()`, so a run with no GitHub layer — every
+    /// local-only run — stamped a fresh time on *every* call: two calls a second
+    /// apart disagreed, which made the API's byte-for-byte contract with
+    /// `export --json` a race that happened to pass on a fast machine. The
+    /// timestamp is captured once, here, when the data is actually gathered.
+    pub built_at: DateTime<Utc>,
     /// How many API documents this run needed, cached or fetched.
     pub api_requests: usize,
     /// The redactor, when the run asked for one (D24).
@@ -467,6 +477,7 @@ impl Run {
             reconciliation,
             calibration,
             fetched_at,
+            built_at: Utc::now(),
             api_requests,
             redactor: None,
         };
@@ -512,7 +523,9 @@ impl Run {
             scan: Some(&self.scan),
             calibration: self.calibration.as_ref(),
             source: self.config.source,
-            generated_at: self.fetched_at.unwrap_or_else(Utc::now),
+            // A property of the snapshot: `fetched_at` when GitHub's figures are
+            // in it, otherwise when the run was built. Never "now".
+            generated_at: self.fetched_at.unwrap_or(self.built_at),
         }
     }
 
