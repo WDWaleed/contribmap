@@ -12,11 +12,13 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 
 import { ApiClient, SessionExpiredError, isSchemaMismatch } from './api/client'
 import type { EffectiveConfig, Health, YearReport } from './api/types'
+import { AlertTriangleIcon, ClockIcon, InfoIcon } from './components/icons'
+import { PageState, Spinner } from './components/PageState'
 import { Shell, type DayState } from './components/Shell'
+import { Button } from './components/ui/Button'
 import {
     applyTheme,
     initialTheme,
@@ -293,60 +295,64 @@ export function App({ token }: { token: string | null }) {
 
     if (phase.kind === 'no-token') {
         return (
-            <Message title="No token in this URL">
+            <PageState icon={<InfoIcon />} title="No token in this URL">
                 <p>
                     The page needs the URL <code>contribmap serve</code> printed, which carries
                     a per-run token in its fragment.
                 </p>
-                <pre className="mt-3 overflow-x-auto rounded bg-surface p-3 text-xs">
+                <pre className="mt-1 overflow-x-auto rounded-control border border-edge bg-surface-2 p-3 font-mono text-xs text-ink-2">
                     contribmap serve{'\n'}open http://127.0.0.1:&lt;port&gt;/#t=&lt;token&gt;
                 </pre>
-            </Message>
+            </PageState>
         )
     }
 
     if (phase.kind === 'loading') {
         return (
-            <Message title="Loading">
+            <PageState icon={<Spinner />} title="Loading">
                 <p>Reading the year from the server…</p>
-            </Message>
+            </PageState>
         )
     }
 
     if (phase.kind === 'expired') {
         return (
-            <Message title="Session expired">
+            <PageState icon={<ClockIcon />} title="Session expired">
                 <p>
                     The server did not accept this page’s token. It is issued once per run, so a
                     restarted server has a new one.
                 </p>
-                <p className="mt-2">
+                <p>
                     Restart <code>contribmap serve</code> and open the URL it prints.
                 </p>
-            </Message>
+            </PageState>
         )
     }
 
     if (phase.kind === 'failed') {
         return (
-            <Message title="The server did not answer">
+            <PageState
+                icon={<AlertTriangleIcon />}
+                title="The server did not answer"
+                action={
+                    <Button
+                        variant="primary"
+                        onClick={() => {
+                            setPhase({ kind: 'loading' })
+                            void (async () => {
+                                if (client === null) {
+                                    return
+                                }
+                                setPhase(await readAll(client, apiQuery(view.overrides)))
+                            })()
+                        }}
+                    >
+                        try again
+                    </Button>
+                }
+            >
                 <p>{phase.message}</p>
-                <button
-                    type="button"
-                    className="mt-3 rounded border border-edge px-3 py-1 text-sm hover:bg-surface"
-                    onClick={() => {
-                        setPhase({ kind: 'loading' })
-                        void (async () => {
-                            if (client === null) {
-                                return
-                            }
-                            setPhase(await readAll(client, apiQuery(view.overrides)))
-                        })()
-                    }}
-                >
-                    try again
-                </button>
-            </Message>
+            </PageState>
         )
     }
 
@@ -376,15 +382,5 @@ export function App({ token }: { token: string | null }) {
             }}
             onCloseDay={closeDay}
         />
-    )
-}
-
-/** A full-page state, for the four ways the page is not the report. */
-function Message({ title, children }: { title: string; children: ReactNode }) {
-    return (
-        <main className="mx-auto flex min-h-full max-w-2xl flex-col justify-center gap-3 p-8">
-            <h1 className="text-xl font-semibold">{title}</h1>
-            <div className="text-sm text-muted">{children}</div>
-        </main>
     )
 }

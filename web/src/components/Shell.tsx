@@ -21,9 +21,11 @@ import { Controls } from './Controls'
 import { DayDrawer } from './DayDrawer'
 import { Distribution } from './Distribution'
 import { Graph, type GraphHandle } from './Graph'
+import { MoonIcon, SunIcon } from './icons'
 import { Notice } from './Notice'
 import { Notices } from './Notices'
 import { Summary } from './Summary'
+import { IconButton } from './ui/IconButton'
 import { Warnings } from './Warnings'
 
 /** What the drawer is doing, if it is open at all. */
@@ -78,24 +80,27 @@ export function Shell({
     return (
         <div className="mx-auto flex min-h-full max-w-5xl flex-col gap-5 p-6">
             <header className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-col gap-1">
-                    <h1 className="text-xl font-semibold tracking-tight">contribmap</h1>
-                    <p className="text-sm text-muted">
-                        {report.year} · target {String(report.target)} ·{' '}
-                        {sourceLabel(report.source)}
-                    </p>
+                <div className="flex items-center gap-3">
+                    <BrandMark />
+                    <div className="flex flex-col gap-0.5">
+                        <h1 className="text-xl leading-7 font-semibold tracking-tight">
+                            contribmap
+                        </h1>
+                        <p className="text-[13px] text-muted">
+                            {report.year} · target {String(report.target)} ·{' '}
+                            {sourceLabel(report.source)}
+                        </p>
+                    </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <DataAgeBadge fetchedAt={report.actual_fetched_at} stale={report.stale} />
                     <ProjectedBadge model={report.model} />
-                    <button
-                        type="button"
-                        className="rounded border border-edge px-2 py-1 text-sm hover:bg-surface"
-                        onClick={onToggleTheme}
+                    <IconButton
                         aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+                        onClick={onToggleTheme}
                     >
-                        {theme === 'dark' ? '☾' : '☀'}
-                    </button>
+                        {theme === 'dark' ? <MoonIcon /> : <SunIcon />}
+                    </IconButton>
                 </div>
             </header>
 
@@ -160,7 +165,7 @@ export function Shell({
 
             <Notices report={report} />
 
-            <footer className="mt-auto flex flex-wrap gap-4 text-xs text-muted">
+            <footer className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-edge pt-4 text-xs text-muted">
                 <span>contribmap {health.version}</span>
                 <span>schema {String(health.schema_version)}</span>
                 <span>{report.viewer.login}</span>
@@ -168,6 +173,33 @@ export function Shell({
                 <About />
             </footer>
         </div>
+    )
+}
+
+/** A tiny contribution grid: the product's mark. */
+function BrandMark() {
+    const levels = [1, 0, 2, 0, 3, 1, 2, 1, 4]
+    return (
+        <svg
+            width="28"
+            height="28"
+            viewBox="0 0 28 28"
+            aria-hidden="true"
+            focusable="false"
+            className="shrink-0"
+        >
+            {levels.map((level, index) => (
+                <rect
+                    key={index}
+                    x={2 + (index % 3) * 8}
+                    y={2 + Math.floor(index / 3) * 8}
+                    width="6"
+                    height="6"
+                    rx="1.5"
+                    fill={`var(--l${String(level)})`}
+                />
+            ))}
+        </svg>
     )
 }
 

@@ -19,8 +19,10 @@ export const PRIVACY_STATEMENT =
 export function About() {
     return (
         <details className="mt-auto w-full text-xs text-muted">
-            <summary className="cursor-pointer select-none">About and privacy</summary>
-            <p className="mt-1 max-w-3xl">{PRIVACY_STATEMENT}</p>
+            <summary className="inline-flex cursor-pointer items-center gap-1.5 select-none hover:text-ink-2">
+                About and privacy
+            </summary>
+            <p className="mt-1.5 max-w-3xl leading-5 text-ink-2">{PRIVACY_STATEMENT}</p>
         </details>
     )
 }

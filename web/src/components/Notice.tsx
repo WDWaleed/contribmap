@@ -10,6 +10,7 @@
 import { useState } from 'react'
 
 import type { Note } from '../lib/notes'
+import { AlertTriangleIcon, ChevronDownIcon } from './icons'
 
 /** The notice. */
 export function Notice({ notes }: { notes: Note[] }) {
@@ -18,24 +19,32 @@ export function Notice({ notes }: { notes: Note[] }) {
         return null
     }
     return (
-        <section className="rounded border border-amber-500/40 bg-amber-500/5">
+        <section className="overflow-hidden rounded-control border border-warn/40 bg-warn-soft">
             <button
                 type="button"
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-amber-300"
+                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm font-medium text-warn"
                 aria-expanded={open}
                 onClick={() => {
                     setOpen((value) => !value)
                 }}
             >
-                <span>
+                <span className="flex items-center gap-2">
+                    <AlertTriangleIcon size={14} />
                     {notes.length === 1
                         ? '1 thing this report cannot see'
                         : `${String(notes.length)} things this report cannot see`}
                 </span>
-                <span aria-hidden="true">{open ? '−' : '+'}</span>
+                <ChevronDownIcon
+                    size={14}
+                    className={
+                        open
+                            ? 'rotate-180 transition-transform duration-150'
+                            : 'transition-transform duration-150'
+                    }
+                />
             </button>
             {open ? (
-                <ul className="space-y-1 border-t border-amber-500/30 px-3 py-2 text-sm text-muted">
+                <ul className="space-y-1 border-t border-warn/25 px-3 py-2 text-sm text-ink-2">
                     {notes.map((note) => (
                         <li key={note.id} className="break-words">
                             {note.text}

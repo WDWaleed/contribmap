@@ -146,6 +146,18 @@ describe('when the data arrives', () => {
             document.documentElement.dataset['theme'],
         )
     })
+
+    it('names the theme toggle by the theme it switches to', async () => {
+        serveWith()
+        render(<App token="good" />)
+        await screen.findByRole('heading', { name: 'contribmap' })
+
+        const current = document.documentElement.dataset['theme'] === 'light' ? 'light' : 'dark'
+        const next = current === 'dark' ? 'light' : 'dark'
+        expect(
+            screen.getByRole('button', { name: `Switch to ${next} theme` }),
+        ).toHaveAccessibleName(`Switch to ${next} theme`)
+    })
 })
 
 describe('when the request fails', () => {
