@@ -69,6 +69,47 @@ jobs:
       - name: Test (test-support)
         run: cargo test -p contribmap-cli --features test-support
 
+  web:
+    name: web (lint, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Node version lives in `web/.nvmrc` so the machine and CI cannot
+      # disagree about it.
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      # Includes the contract test, which reads the Rust goldens from the
+      # checkout: a field the server renames fails here, not in a browser.
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # The binary embeds `web/dist` at compile time, so a build that the Rust
+      # side cannot serve is a broken release even though both halves passed.
+      - name: The Rust build picks the bundle up
+        working-directory: .
+        run: cargo build -p contribmap-cli
+
   network-surface:
     name: network surface
     runs-on: ubuntu-latest

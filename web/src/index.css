@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+/*
+ * The palette is a set of CSS variables rather than Tailwind's own colours, so
+ * the theme toggle changes one attribute and everything follows. Values come
+ * from GitHub's own ramps: the dark theme is the default (D12) and the light one
+ * is there for a room with the sun in it.
+ */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-l0: var(--l0);
+  --color-l1: var(--l1);
+  --color-l2: var(--l2);
+  --color-l3: var(--l3);
+  --color-l4: var(--l4);
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0d1117;
+  --surface: #161b22;
+  --edge: #30363d;
+  --ink: #e6edf3;
+  --muted: #8b949e;
+  --accent: #2f81f7;
+  --l0: #161b22;
+  --l1: #033a16;
+  --l2: #196c2e;
+  --l3: #2ea043;
+  --l4: #56d364;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --surface: #f6f8fa;
+  --edge: #d0d7de;
+  --ink: #1f2328;
+  --muted: #59636e;
+  --accent: #0969da;
+  --l0: #ebedf0;
+  --l1: #9be9a8;
+  --l2: #40c463;
+  --l3: #30a14e;
+  --l4: #216e39;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

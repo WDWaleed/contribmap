@@ -1,0 +1,305 @@
+/**
+ * The API's documents, as TypeScript.
+ *
+ * These mirror §7 of `implementation.md` and the Rust types in
+ * `crates/contribmap-core/src/report.rs`. They are hand-written on purpose: a
+ * generated type would agree with whatever the server does, which is the one
+ * thing a contract test must not do.
+ *
+ * `contract.test.ts` pins the top level of each document, so a field that is
+ * added, renamed or removed fails `npm test` rather than being discovered by the
+ * GUI at runtime.
+ */
+
+/** Where a number came from (D15). */
+export type Provenance = 'github' | 'local' | 'projection' | 'derived' | 'config' | 'meta'
+
+/** A number with its provenance. */
+export interface Stat<T> {
+    value: T
+    provenance: Provenance
+    from?: Provenance[]
+}
+
+/** GitHub's own level, in GitHub's spelling. */
+export type GhLevel =
+    'NONE' | 'FIRST_QUARTILE' | 'SECOND_QUARTILE' | 'THIRD_QUARTILE' | 'FOURTH_QUARTILE'
+
+/** GitHub's day, copied rather than recomputed. */
+export interface ActualDay {
+    count: number
+    level: GhLevel
+    color: string
+    provenance: 'github'
+}
+
+/** What the clones say about a day. */
+export interface LocalDay {
+    on_remote_default_branch: number
+    unpushed: number
+    pending: number
+    unreflected?: { value: number; partial: boolean }
+    uncertain: number
+    future: number
+    complete: boolean
+    provenance: 'local'
+}
+
+/** A day's expected count and the level it would earn. */
+export interface Projected {
+    count: number
+    level: number
+    provenance: 'projection'
+    uncertain: number
+    incomplete: boolean
+    commits_only: boolean
+}
+
+/** One day of the year. */
+export interface DayReport {
+    date: string
+    role: 'text' | 'background' | 'unplanned'
+    actual?: ActualDay
+    api_commits?: number
+    not_itemised?: number
+    local: LocalDay
+    projected: Projected
+    target_status?: 'met' | 'short' | 'over' | 'missing'
+    level_status: string
+    warnings: string[]
+}
+
+/** The model behind every projected number. */
+export interface ModelReport {
+    name: string
+    historical_fit?: number
+    holdout_fit?: number
+    n_train: number
+    n_holdout: number
+    n_historical: number
+    estimate: boolean
+}
+
+/** How to lay the year out. */
+export interface GridReport {
+    columns: number
+    first_column_date: string
+    from_api: boolean
+}
+
+/** The one-line figures. */
+export interface SummaryReport {
+    text_days_total: Stat<number>
+    text_days_met: Stat<number>
+    text_days_short: Stat<number>
+    shortfall: Stat<number>
+    stray_days: Stat<number>
+    latest_text_day_with_contributions?: string
+    next_text_day_needing_contributions?: string
+}
+
+/** A warning, as the report carries it. */
+export interface WarningReport {
+    id: string
+    severity: 'critical' | 'warning' | 'info'
+    date?: string
+    message: string
+    depends_on: string[]
+    stale?: boolean
+    local_incomplete?: boolean
+    breakdown_incomplete?: boolean
+}
+
+/** Commit contributions per repository on the text days. */
+export interface RepoContribution {
+    repo: string
+    commit_contributions: number
+    share: number
+    api: Stat<number>
+    local: Stat<number>
+}
+
+/** The whole year. */
+export interface YearReport {
+    schema_version: number
+    year: number
+    source: 'both' | 'github' | 'local'
+    generated_at: string
+    actual_fetched_at?: string
+    stale: boolean
+    viewer: { login: string }
+    breakdown: { windows: BreakdownWindow[] }
+    local_scan: LocalScanReport
+    grid: GridReport
+    model: ModelReport
+    target: number
+    days: DayReport[]
+    summary: SummaryReport
+    repos_on_text_days: RepoContribution[]
+    warnings: WarningReport[]
+    not_cloned: string[]
+    ignored: { email: { repo: string; count: number }[] }
+    scan_errors: string[]
+}
+
+/** One fetch window and how complete it was. */
+export interface BreakdownWindow {
+    from: string
+    to: string
+    completeness: string
+    audit: {
+        aggregate_commits?: number
+        aggregate_repos?: number
+        restricted_contributions?: number
+        enumerated_commits: number
+        enumerated_repos: number
+        limits_hit: string[]
+        reason: string
+    }
+}
+
+/** What the local scan covered. */
+export interface LocalScanReport {
+    complete: boolean
+    repos: { repo: string; completeness: string; errors: string[] }[]
+    walk_errors: string[]
+}
+
+/** One day in full. */
+export interface DayDetail {
+    schema_version: number
+    date: string
+    role: 'text' | 'background' | 'unplanned'
+    actual?: ActualDay
+    api_commits?: number
+    not_itemised?: number
+    repos_api: { repo: string; commit_count: number }[]
+    local: {
+        last_commit?: { repo: string; authored_at: string; sha: string }
+        repos: {
+            repo: string
+            commits: {
+                sha: string
+                authored_at: string
+                subject: string
+                source_ref: string
+                state: 'on_remote_default_branch' | 'unpushed' | 'pending'
+                eligibility: string
+                future: boolean
+                is_merge: boolean
+            }[]
+        }[]
+    }
+    projected: Projected
+    reconciliation: {
+        repos: {
+            repo: string
+            local_on_default: number
+            api_commits?: number
+            raw_delta?: number
+            comparable: boolean
+            blockers: string[]
+            class: string
+            reason_hint: string[]
+        }[]
+        day_class: string
+    }
+}
+
+/** The like-for-like comparison. */
+export interface Reconciliation {
+    schema_version: number
+    totals: {
+        actual: Stat<number>
+        api_commits: Stat<number>
+        non_itemised: Stat<number>
+    }
+    counts: {
+        api_higher: Stat<number>
+        local_higher: Stat<number>
+        unknown: Stat<number>
+    }
+    day_boundary: {
+        boundary_commits: Stat<number>
+        offset_days_counted: Stat<number>
+        utc_days_counted: Stat<number>
+    }
+    repos: {
+        repo: string
+        date: string
+        local_on_default: Stat<number>
+        api_commits: Stat<number>
+        raw_delta: Stat<number>
+        comparable: boolean
+        blockers: string[]
+        scan: string
+        class: string
+        reason_hint: string[]
+    }[]
+    note?: string
+}
+
+/** `GET /api/health`. */
+export interface Health {
+    version: string
+    schema_version: number
+    source: 'both' | 'github' | 'local'
+    year: number
+    degraded: boolean
+    startup_error: string | null
+    uptime_seconds: number
+}
+
+/** `GET /api/config` — settings only, never paths or identities. */
+export interface EffectiveConfig {
+    schema_version: number
+    source: 'both' | 'github' | 'local'
+    year: number
+    target: number
+    redact: boolean
+    projection: {
+        model: string
+        include: string[]
+        min_fit: number
+        count_merge_commits: boolean
+        fit?: ModelReport
+    }
+    palette: { l0: string; l1: string; l2: string; l3: string; l4: string }
+    server: { port: number }
+}
+
+/** `GET /api/calendar`. */
+export interface CalendarResponse {
+    schema_version: number
+    year: number
+    from: string
+    to: string
+    total: Stat<number>
+    fetched_at: string
+    stale: boolean
+    scopes: string[]
+    days: (ActualDay & { date: string; weekday: number })[]
+}
+
+/** `POST /api/rescan`. */
+export interface RescanResponse {
+    scanned: number
+    errors: number
+    duration_ms: number
+}
+
+/** `POST /api/refresh`. */
+export interface RefreshResponse {
+    fetched_at: string
+    requests: number
+    stale: boolean
+}
+
+/** Every failure, in the one shape §7 defines. */
+export interface ApiErrorBody {
+    error: {
+        code: string
+        message: string
+        stale?: boolean
+    }
+}

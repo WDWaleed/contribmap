@@ -930,3 +930,48 @@ commits of 11–13 December were re-stamped to 3 and 10 January 2027, keeping ea
 time of day, and `v0.2.0` and `v0.3.0` were recreated on the new history. The changelog
 headings and the headings earlier in this file follow the commits they describe rather
 than the wall clock.
+
+### 2027-01-18 — The web scaffold (M6.1)
+
+**Node 22, recorded in `web/.nvmrc`.** The front end is Vite 8, React 19,
+TypeScript 6 in strict mode, Tailwind 4 and Vitest 5, with ESLint 10 and Prettier
+for the gate. `npm ci` in CI reads the same `.nvmrc`, so the machine and the
+runner cannot disagree about the toolchain.
+
+**Tailwind 4 has no config file.** The theme lives in `src/index.css` as CSS
+variables behind `[data-theme]`, which is also what the light/dark toggle
+changes: one attribute, and every component follows. That is fewer moving parts
+than a `tailwind.config.js` and it makes the toggle a data attribute rather than
+a class the components have to know about.
+
+**The contract test ties the key lists to the types at compile time.** A test can
+compare a JSON document against a list of expected keys, but nothing stops that
+list and the TypeScript interface from drifting apart. Two `const` assertions do:
+
+```ts
+type YearKey = (typeof YEAR_KEYS)[number]
+const YEAR_LIST_IS_COMPLETE: Exclude<keyof YearReport, YearKey> extends never ? true : never = true
+const YEAR_LIST_IS_KNOWN: Exclude<YearKey, keyof YearReport> extends never ? true : never = true
+```
+
+The first fails to compile when the interface gains a field the list lacks; the
+second when the list gains a field the interface lacks. Together they mean the
+goldens are checked against the type, not against a second copy of it. Renames,
+removals and additions all fail — the last of which a subset check would miss.
+
+**The goldens are read from disk, not imported.** Vitest rewrites
+`import.meta.url` to its own `/@fs/` form, which is not a path the filesystem
+knows, so the test resolves `../crates/contribmap-core/tests/golden` from the
+working directory instead. `npm test` runs with `web/` as that directory, in CI
+as well.
+
+**The dev proxy rewrites `Origin` rather than the server relaxing it.** The
+server refuses a write whose `Origin` is not its own (D18), which is correct and
+would block the page at `localhost:5173`. The proxy attaches the target as the
+origin because it speaks to the server as the server; weakening the check in the
+server to make development convenient would weaken it in production too.
+
+**`postbuild` recreates `dist/.gitkeep`.** `vite build` empties `dist/`, which
+would delete the one tracked file there and leave `git status` dirty after every
+build. The script rewrites it, so a fresh clone still builds the Rust side with
+an empty `web/dist` (D20).
