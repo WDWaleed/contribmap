@@ -150,9 +150,10 @@ const TYPE_NODES: &str = r#"query VerifyTypeNodes($from: DateTime!, $to: DateTim
 ///
 /// M7.2 asks whether forks and discussions are retrievable. Rather than guess
 /// a field name and call a rejected query "not retrievable", the schema is
-/// asked directly, so the answer in `docs/github_verification.md` is what
-/// GitHub says rather than what this version assumed — and the union members
-/// are the fragment conditions a per-type query is allowed to name.
+/// asked directly, so the answer in
+/// `docs/site/src/under-the-hood/github-verification.md` is what GitHub says
+/// rather than what this version assumed — and the union members are the
+/// fragment conditions a per-type query is allowed to name.
 const COLLECTION_FIELDS: &str = r#"query VerifySchema {
   collection: __type(name: "ContributionsCollection") { fields { name } }
   contribution: __type(name: "Contribution") { possibleTypes { name } }

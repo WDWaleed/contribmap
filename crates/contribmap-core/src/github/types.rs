@@ -7,7 +7,7 @@
 //! becomes a list of what it is made of.
 //!
 //! Three facts about the schema were established by probing rather than assumed
-//! (`docs/github_verification.md`, 2026-12-13):
+//! (`docs/site/src/under-the-hood/github-verification.md`, 2026-12-13):
 //!
 //! - reviews are `pullRequestReviewContributionsByRepository`, and their nodes
 //!   are `CreatedPullRequestReviewContribution` — *not*

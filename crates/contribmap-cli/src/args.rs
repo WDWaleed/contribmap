@@ -14,8 +14,8 @@ use contribmap_core::config::{Include, Model, Overrides, Source};
 /// the GUI's About section.
 ///
 /// The backticks are the decision's Markdown; a plain-text surface prints the
-/// same sentence without them. `docs/faq.md` carries the full statement and
-/// the test in `tests/docs.rs` asserts the README still has it.
+/// same sentence without them. `docs/site/src/faq.md` carries the full
+/// statement and the test in `tests/docs.rs` asserts the README still has it.
 pub const PRIVACY: &str = "\
 With the GitHub layer enabled the tool sends the user's token and GraphQL queries \
 (account identity, date ranges, repository and contribution fields) to api.github.com \

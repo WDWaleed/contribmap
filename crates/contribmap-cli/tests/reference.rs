@@ -1,5 +1,5 @@
-//! The reference artifacts (M9.1): `docs/cli.md`, the man page and the shell
-//! completions.
+//! The reference artifacts (M9.1): `docs/site/src/reference/cli.md`, the man page
+//! and the shell completions.
 //!
 //! Every one of them is generated from the same clap definition the binary
 //! parses, so none can drift from the command line. The test compares what the
@@ -99,7 +99,7 @@ fn heading(page: &[&str]) -> String {
     }
 }
 
-/// Renders `docs/cli.md` from the help output clap prints.
+/// Renders `docs/site/src/reference/cli.md` from the help output clap prints.
 fn render_cli_md() -> String {
     let mut out = String::new();
     out.push_str("# CLI reference\n\n");
@@ -152,7 +152,7 @@ fn render_cli_md() -> String {
 
 #[test]
 fn the_cli_reference_matches_the_binary() {
-    check("docs/cli.md", &render_cli_md());
+    check("docs/site/src/reference/cli.md", &render_cli_md());
 }
 
 #[test]

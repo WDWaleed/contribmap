@@ -107,7 +107,7 @@ file is read once and answers completeness and the fingerprint together; the
 clones are read in parallel; `git --version` is asked once per scan. A cold scan
 is 4 calls per repository and a hit is 2, and the whole run went from 47.1 s to
 4.67 s on the benchmark fixture. The measurements and the reasoning are in
-[`performance.md`](performance.md).
+[`performance.md`](site/src/under-the-hood/performance.md).
 
 One test changed meaning rather than speed: the remote URL is **not** part of the
 fingerprint, because `gather` reads ref names and matching decides the repository

@@ -19,9 +19,9 @@ use tempfile::TempDir;
 /// The user-facing documents whose examples are run.
 const DOCS: &[&str] = &[
     "README.md",
-    "docs/configuration.md",
-    "docs/gui.md",
-    "docs/faq.md",
+    "docs/site/src/reference/configuration.md",
+    "docs/site/src/guides/web-interface.md",
+    "docs/site/src/faq.md",
 ];
 
 /// The first word after `contribmap` for commands that cannot run here, and why.

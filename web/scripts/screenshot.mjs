@@ -11,7 +11,7 @@
  *
  *   node web/scripts/screenshot.mjs
  *
- * The images land in `docs/images/`.
+ * The images land in `docs/site/src/images/`.
  */
 
 import { execFileSync, spawn } from 'node:child_process'
@@ -25,7 +25,7 @@ import { chromium } from '@playwright/test'
 const REPO = resolve(import.meta.dirname, '..', '..')
 const BIN = join(REPO, 'target', 'debug')
 const EXE = process.platform === 'win32' ? '.exe' : ''
-const OUT = join(REPO, 'docs', 'images')
+const OUT = join(REPO, 'docs', 'site', 'src', 'images')
 const START_TIMEOUT_MS = 180_000
 
 /** The first line a child writes to stdout, trimmed. */

@@ -32,7 +32,7 @@ pub fn run(
         ExportFormat::Json => {
             // Unredacted, the document is the `YearReport` exactly as declared —
             // the order the golden and `/api/year` carry. Redaction walks the
-            // parsed value, which puts the keys in name order (docs/api.md).
+            // parsed value, which puts the keys in name order (docs/site/src/reference/api.md).
             if run.config.redact {
                 let document =
                     run.redacted_json(&serde_json::to_value(run.report()).unwrap_or_default());

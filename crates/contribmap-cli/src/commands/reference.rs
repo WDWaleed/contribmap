@@ -6,7 +6,7 @@
 //! `main` dispatches them before the loader reads anything.
 //!
 //! The committed copies live in `completions/` and `docs/contribmap.1`; the
-//! commands to regenerate them are in `docs/cli.md`.
+//! commands to regenerate them are in `docs/site/src/reference/cli.md`.
 
 use std::io::Write;
 use std::process::ExitCode;
