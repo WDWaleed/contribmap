@@ -975,3 +975,37 @@ server to make development convenient would weaken it in production too.
 would delete the one tracked file there and leave `git status` dirty after every
 build. The script rewrites it, so a fresh clone still builds the Rust side with
 an empty `web/dist` (D20).
+
+### 2027-01-20 — The grid of a year that has not started (M6.8)
+
+**Found by checking the live report rather than the fixture.** `grid_report`
+took the first day of GitHub's first week as the column origin, which is the
+Sunday before 1 January whenever the year has already begun. A year that has
+*not* begun has no days before it, so the calendar starts on 1 January whatever
+weekday that is — a Friday in 2027 — and taking that date as the origin moved
+every row.
+
+The symptom was invisible in the fixture and in the goldens, because both use a
+calendar that starts on a Sunday. On real data:
+
+```
+grid {"columns":53,"first_column_date":"2027-01-01","from_api":true}
+2027-01-03 {"column":0,"row":2}     # should be column 1, row 0
+```
+
+Rows are weekdays (D10), so a column origin that is not a Sunday breaks the only
+property the rows have. The origin is now `first - weekday(first)`, and the
+column count is `max(weeks.len(), what the year needs)` — a calendar that begins
+mid-week is one week short at the far end (2028 needs 54 columns).
+
+For a year that has started this changes nothing, which is why the goldens did
+not move. For the case the tool exists for — previewing the plan before its year
+begins — it moves the whole inscription from two rows down and one column left
+to where GitHub will draw it on 1 January.
+
+**Not fixed, and not a bug: `latest_text_day_with_contributions` is `null` for
+a future year.** The implementation filters on `date <= today`, so a plan year
+that has not started has no "latest day with contributions" even when its days
+are projected to be full. D14's wording says "any date". The page shows "none
+yet", which is true of GitHub's calendar; the wording in D14 is the part that is
+loose.

@@ -182,3 +182,105 @@ are visual, and neither can be judged from a captured run.
 - `graph` compacts automatically when `COLUMNS` says the terminal is narrower
   than the full grid, and says so on stderr.
 - `export` refuses to overwrite without `--force`, by design.
+
+## Web interface (M6.8)
+
+The last milestone a machine can only half-check: whether the picture is the
+right picture. The end-to-end suite (`npm --prefix web run e2e`) already drives
+a real server, real clones, a fake GitHub and Chromium through ten scenarios —
+loading, drawing, the drawer, the keyboard, the warnings, the target switch, a
+refused override, a report with no GitHub layer, and the token. What it cannot
+judge is whether the graph matches *your* 2027 view.
+
+### Commands
+
+```bash
+npm --prefix web ci
+npm --prefix web run build
+cargo run -p contribmap-cli -- serve --open     # the browser opens on the token URL
+```
+
+Add `--redact` for a screenshot you would be willing to share, and `--port 0` if
+the default port is taken.
+
+### What to check
+
+- **The layout, against your own 2027 view on GitHub.** Column 0 is the week
+  starting Sunday 2026-12-27, so 1 and 2 January sit at the top of column 0 and
+  the plan's first Sunday (2027-01-03) starts column 1. Month labels sit over the
+  first column of each month.
+- **A day you know.** Click it. The drawer's GitHub count should equal the
+  number on your profile for that date, and its local commits should equal
+  `git log --since --until` on the clone.
+- **Counted versus projected.** Counted cells carry GitHub's own colour;
+  projected ones are hatched *and* say `projected` in the legend. No counted cell
+  may ever look hatched.
+- **The target.** Press `7`, then `12`. The projections move; no counted cell
+  changes colour. (The server checks overrides rather than applying them, so the
+  page will refuse a target it was not started with — start a second server with
+  `--target 7` to see the difference. Both behaviours are correct; the refusal is
+  D19.)
+- **The layers and includes.** Turning a layer off must change the projections
+  and the warnings, never a counted number.
+- **The panels.** *Where the year stands* should agree with `contribmap status`;
+  the warnings list should agree with `contribmap check`; the distribution should
+  agree with `contribmap distribution`.
+- **Light and dark.** Toggle with the button in the header. Both must be
+  readable; the graph must stay legible in both.
+- **Keyboard only.** Tab to the graph, arrows to move, Enter to open, Escape to
+  close, Tab inside the drawer without leaving it. Closing must return you to the
+  cell you opened, not to the top of the page.
+- **A narrow window.** The graph scrolls sideways rather than squashing; the
+  panels stack.
+- **Refresh.** Press *refresh from GitHub*: the age badge should go to `just now`
+  and the figures should stay the same. Kill the network and press it again: the
+  page should say the figures are stale rather than pretend they are new.
+
+### What the run found
+
+**The grid was two rows out of place, and the fix is in `grid_report`.** For a
+year that has not begun there are no days before 1 January, so GitHub's calendar
+starts on 1 January — a Friday in 2027 — and the report took that date as the
+column origin. Rows then stopped meaning weekdays: 2027-01-01 landed in the
+Sunday row and every plan day was drawn two rows and one column away from where
+GitHub will put it. The origin is now snapped back to the Sunday of that week,
+which changes nothing for a year that has started.
+
+Verified against the live server after the fix:
+
+| date | column | row |
+|---|---|---|
+| 2027-01-01 (Friday) | 0 | 5 |
+| 2027-01-03 (Sunday) | 1 | 0 |
+| 2027-01-10 (Sunday) | 2 | 0 |
+| 2027-12-31 (Friday) | 52 | 5 |
+
+`grid` reports 53 columns from the API with `first_column_date` 2026-12-27, and
+the terminal graph now draws the inscription starting in column 1.
+
+**Everything else the suite covers passed**, including the token leaving the
+address bar, a refused override leaving the report intact, and a report with no
+GitHub layer saying so instead of looking empty.
+
+### Still needs the owner's eyes
+
+- The layout against the real GitHub 2027 page, which only you can compare.
+- **Colour in the dark theme.** GitHub's API returns its *light* palette
+  (`#ebedf0` for a day with nothing, `#216e39` for the top level). The page uses
+  those colours verbatim for counted days (D12), so in dark mode an empty year
+  draws as a pale grid. Whether to substitute the palette's `l0` for a
+  zero-count day is a decision, not a bug fix — it changes what "GitHub's own
+  colour" means.
+- Whether the *refresh* button and the stale state behave as described above
+  with the network actually off.
+- A narrow window on your own display, and a keyboard-only pass at your own
+  speed.
+
+### Notes for the next run
+
+- `contribmap serve --open` opens the URL it printed, fragment included; that
+  was broken until 2027-01-19 and is worth re-checking.
+- The installed binary must be rebuilt after `npm run build`: the release build
+  embeds `web/dist` at compile time, and a debug build reads it from disk.
+- The e2e run takes about 30 s once the binary and the browser are built, and
+  builds the fixture from scratch each time (~25 s of `git`).

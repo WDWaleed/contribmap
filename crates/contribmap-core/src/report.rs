@@ -1214,23 +1214,34 @@ fn ignored_report(scan: Option<&ScanResult>) -> IgnoredReport {
 }
 
 fn grid_report(actual: Option<&ActualCalendar>, year: i32) -> GridReport {
+    let first_of_year = NaiveDate::from_ymd_opt(year, 1, 1).unwrap_or_default();
+    let offset = i64::from(first_of_year.weekday().num_days_from_sunday());
+    let days = if first_of_year.leap_year() { 366 } else { 365 };
+    let needed = usize::try_from((offset + days + 6) / 7).unwrap_or(53);
+
     if let Some(actual) = actual {
         if let Some(first) = actual.weeks.first().and_then(|week| week.first()) {
+            // Rows mean weekdays (D10), so the column date must be a Sunday. For
+            // a year that has already begun GitHub's first week starts on the
+            // Sunday before 1 January and this changes nothing; for a year that
+            // has not begun there are no days before 1 January, so the calendar
+            // starts on 1 January whatever weekday that is — and taking that
+            // date as the column origin put 2027-01-01 (a Friday) in the Sunday
+            // row and drew the whole year two rows out of place.
+            let lead = i64::from(first.weekday().num_days_from_sunday());
             return GridReport {
-                columns: actual.weeks.len(),
-                first_column_date: *first,
+                // Never fewer columns than the year needs: a calendar that
+                // begins mid-week is short by one week at the far end.
+                columns: actual.weeks.len().max(needed),
+                first_column_date: *first - chrono::Duration::days(lead),
                 from_api: true,
             };
         }
     }
 
-    let first_of_year = NaiveDate::from_ymd_opt(year, 1, 1).unwrap_or_default();
-    let offset = i64::from(first_of_year.weekday().num_days_from_sunday());
     let first_column_date = first_of_year - chrono::Duration::days(offset);
-    let days = if first_of_year.leap_year() { 366 } else { 365 };
-    let columns = usize::try_from((offset + days + 6) / 7).unwrap_or(53);
     GridReport {
-        columns,
+        columns: needed,
         first_column_date,
         from_api: false,
     }
@@ -1730,6 +1741,59 @@ mod tests {
         // 1 missing on the third, 12 on the tenth.
         assert_eq!(report.summary.shortfall.value, 13);
         assert_eq!(report.summary.shortfall.provenance, Provenance::Projection);
+    }
+
+    #[test]
+    fn the_grid_starts_on_a_sunday_even_when_the_year_has_not_begun() {
+        // A year that has not started has no days before 1 January, so GitHub's
+        // calendar begins on 1 January whatever weekday that is. Rows mean
+        // weekdays (D10), so the column origin still has to be a Sunday — with
+        // the raw first date, 2027-01-01 (a Friday) sat in the Sunday row and the
+        // whole year was drawn two rows out of place.
+        let mut calendar = calendar();
+        let unstarted: Vec<Vec<NaiveDate>> = calendar
+            .weeks
+            .iter()
+            .map(|week| {
+                week.iter()
+                    .copied()
+                    .filter(|day| *day >= date(2027, 1, 1))
+                    .collect()
+            })
+            .filter(|week: &Vec<NaiveDate>| !week.is_empty())
+            .collect();
+        assert_eq!(
+            unstarted[0][0],
+            date(2027, 1, 1),
+            "the first week starts on 1 January"
+        );
+        calendar.weeks = unstarted;
+
+        let grid = grid_report(Some(&calendar), 2027);
+
+        assert_eq!(grid.first_column_date, date(2026, 12, 27));
+        assert!(grid.from_api);
+        // 1 January is a Friday: five days after the Sunday that starts its week.
+        assert_eq!(grid.columns, 53);
+    }
+
+    #[test]
+    fn a_started_year_keeps_the_first_week_github_returned() {
+        let calendar = calendar();
+        let grid = grid_report(Some(&calendar), 2027);
+
+        // The calendar already begins on a Sunday, so nothing moves.
+        assert_eq!(grid.first_column_date, date(2026, 12, 27));
+        assert_eq!(grid.columns, 53);
+    }
+
+    #[test]
+    fn without_a_calendar_the_grid_is_laid_out_from_the_year() {
+        let grid = grid_report(None, 2027);
+
+        assert_eq!(grid.first_column_date, date(2026, 12, 27));
+        assert_eq!(grid.columns, 53);
+        assert!(!grid.from_api);
     }
 
     #[test]
