@@ -218,9 +218,10 @@ pub fn calibrate(calendar: &ActualCalendar, target: u32, today: NaiveDate) -> Ca
     });
     let chosen_for_holdout = candidates[best_index(&candidates, &context, train)];
 
-    // 3. That choice, scored on the days it never saw.
-    let holdout_fit = (holdout.len() >= MINIMUM_HOLDOUT_DAYS / 2)
-        .then(|| fit(&chosen_for_holdout, &context, holdout));
+    // 3. That choice, scored on the days it never saw. D11 fixes the threshold
+    //    in active days, not in a share of them: below 40 there is no holdout.
+    let holdout_available = days.len() >= MINIMUM_HOLDOUT_DAYS;
+    let holdout_fit = holdout_available.then(|| fit(&chosen_for_holdout, &context, holdout));
 
     // 4. The choice repeated on every active day: the model projections use.
     let chosen = candidates[best_index(&candidates, &context, &days)];
@@ -252,7 +253,7 @@ pub fn calibrate(calendar: &ActualCalendar, target: u32, today: NaiveDate) -> Ca
             })
             .collect(),
         days_evaluated: days.len(),
-        status: if holdout.len() >= MINIMUM_HOLDOUT_DAYS / 2 {
+        status: if holdout_available {
             Status::Ok
         } else {
             Status::HoldoutUnavailable

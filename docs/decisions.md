@@ -831,3 +831,38 @@ carries a plain violation, a violation inside a test module, one inside a commen
 and one *after* a `#[cfg(test)]` helper; it requires exactly two violations, the
 plain one and the one after the helper. A scanner that cannot fail is worse than no
 scanner, and a scanner that can be silenced by adding a helper is worse still.
+
+### 2026-12-12 — The plan, the level models and the day views (M3.1–M3.3)
+
+**The plan's target is never the file's.** A CSV row carries a `commits` column and
+a text row carries a `level`; both are ignored. The target is `target_contributions`
+from the configuration (D13), because it is a setting the user changes per run, not
+a property of the chart. A plan with no text days is refused: there is nothing to
+draw.
+
+**There is no "GitHub reported" model.** D11 lists `GitHubReported` as a model
+alongside the two projections, but an actual day's level never passes through a
+model at all — it is `LevelValue::Github`, copied verbatim. A model whose only job
+is to return its input would be a layer of indirection with a name.
+
+**A level is ambiguous when another admissible rule disagrees.** Experiment 4
+settled that ties resolve *consistently*, not which side they fall on, so a
+projected level is marked `uncertain` when the other tie rule or the other
+percentile method would have drawn a different one — computed from the four
+variants rather than assumed.
+
+**Calibration's threshold is in days, not in a share.** D11 says the holdout is
+unavailable below 40 active days; an early version of the code compared the size of
+the *holdout* against half of that, which quietly moved the threshold to about 67
+active days. Corrected before the commit: `days.len() >= 40`.
+
+**A day's count is built from an explicit set of terms.** `source = "github"` is
+the actual count and nothing else; `source = "local"` is the local commits and no
+actual figure; `source = "both"` is the actual count plus the included local-only
+terms. Written as three named cases rather than as booleans threaded through the
+arithmetic, because the first version let `source = "github"` add unpushed commits
+and a test caught it.
+
+**`unreflected` is summed per repository and never netted.** One repository's
+surplus cannot hide another's shortfall, which is the whole point of keeping the
+per-repository comparison beside the derived total (D9).
