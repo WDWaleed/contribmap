@@ -2,7 +2,8 @@
 
 Things found while using the tool that are not yet fixed. Each entry says what
 was seen, why it happens, and what a fix would touch — so it can be picked up
-without re-deriving the analysis.
+without re-deriving the analysis. Planned work is in
+[`improvements.md`](improvements.md).
 
 ## 1. `graph --compact` is unreadable
 
