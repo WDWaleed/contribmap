@@ -421,7 +421,14 @@ fn local_day(
                 .and_then(|key| matched_by_key.get(key))
                 .cloned()
                 .unwrap_or_else(|| RepoRef {
-                    name_with_owner: commit.repo.display.clone(),
+                    // The API speaks `owner/name`, so an unmatched clone is named
+                    // by its key when it has one; the directory name is only a
+                    // last resort and never matches an API row.
+                    name_with_owner: commit
+                        .repo
+                        .key
+                        .as_ref()
+                        .map_or_else(|| commit.repo.display.clone(), |key| key.0.clone()),
                     url: String::new(),
                     is_private: false,
                     is_fork: false,

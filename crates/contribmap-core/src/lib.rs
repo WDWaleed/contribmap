@@ -20,6 +20,7 @@ pub mod model;
 pub mod plan;
 pub mod process;
 pub mod project;
+pub mod reconcile;
 
 /// Hooks that exist only in test builds.
 ///
