@@ -217,10 +217,18 @@ pub enum Command {
     },
 
     /// Scan the local clones.
-    Scan,
+    Scan {
+        /// Run `git fetch --all --prune` in every clone first.
+        #[arg(long)]
+        fetch: bool,
+    },
 
     /// Find clones under the configured roots.
-    Discover,
+    Discover {
+        /// Ignore the cached walk and read the disk again.
+        #[arg(long)]
+        rediscover: bool,
+    },
 
     /// List the repositories GitHub knows and whether they are cloned.
     Repos,
@@ -257,10 +265,33 @@ pub enum Command {
     Calibrate,
 
     /// Inspect or clear the caches.
-    Cache,
+    Cache {
+        /// What to do.
+        #[command(subcommand)]
+        command: CacheCommand,
+    },
 
     /// Serve the local web interface.
     Serve,
+}
+
+/// The `cache` subcommands.
+#[derive(Debug, Subcommand)]
+pub enum CacheCommand {
+    /// Show what the caches hold and where they live.
+    Info,
+    /// Remove cache entries.
+    Clear {
+        /// Clear the API cache.
+        #[arg(long)]
+        api: bool,
+        /// Clear the local scan cache.
+        #[arg(long)]
+        scan: bool,
+        /// Clear the cached discovery walk.
+        #[arg(long)]
+        discovery: bool,
+    },
 }
 
 /// The `github` subcommands.
@@ -292,8 +323,8 @@ impl Command {
             Command::Init => "init",
             Command::Calendar { .. } => "calendar",
             Command::Github { .. } => "github",
-            Command::Scan => "scan",
-            Command::Discover => "discover",
+            Command::Scan { .. } => "scan",
+            Command::Discover { .. } => "discover",
             Command::Repos => "repos",
             Command::Status => "status",
             Command::Day { .. } => "day",
@@ -304,7 +335,7 @@ impl Command {
             Command::Export => "export",
             Command::Check => "check",
             Command::Calibrate => "calibrate",
-            Command::Cache => "cache",
+            Command::Cache { .. } => "cache",
             Command::Serve => "serve",
         }
     }

@@ -26,6 +26,8 @@ enum Failure {
     Github(GithubError),
     /// A file the run was asked to write could not be written.
     Write(String, String),
+    /// The plan could not be read (exit 2).
+    Plan(String),
     /// The run completed but cannot do its job (D23, exit 4).
     Degraded(String),
     /// The subcommand exists but has not been implemented yet.
@@ -36,7 +38,7 @@ impl Failure {
     /// The exit code from D23.
     fn exit_code(&self) -> u8 {
         match self {
-            Failure::Config(_) => 2,
+            Failure::Config(_) | Failure::Plan(_) => 2,
             Failure::Github(_) | Failure::Degraded(_) => 4,
             Failure::Write(..) | Failure::NotImplemented(_) => 1,
         }
@@ -47,6 +49,7 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Failure::Config(error) => write!(formatter, "{error}"),
+            Failure::Plan(error) => write!(formatter, "{error}"),
             Failure::Github(error) => write!(formatter, "{error}"),
             Failure::Write(path, error) => write!(formatter, "cannot write {path}: {error}"),
             Failure::Degraded(message) => write!(formatter, "{message}"),
@@ -90,6 +93,13 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
         Some(Command::Calendar { day }) => {
             commands::calendar::run(&cli.global, &loaded, today, *day)
         }
+        Some(Command::Init) => commands::init::run(&cli.global, &loaded),
+        Some(Command::Discover { rediscover }) => {
+            commands::discover::run(&cli.global, &loaded, today, *rediscover)
+        }
+        Some(Command::Scan { fetch }) => commands::scan::run(&cli.global, &loaded, today, *fetch),
+        Some(Command::Repos) => commands::repos::run(&cli.global, &loaded, today),
+        Some(Command::Cache { command }) => commands::cache::run(&cli.global, command, today),
         Some(command) => Err(Failure::NotImplemented(command.name())),
         None => {
             // No subcommand is not an error; show what is available.

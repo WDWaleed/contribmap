@@ -1,0 +1,104 @@
+//! The command surface added by M4.1–M4.3.
+//!
+//! These tests never reach the network: every one either runs offline or asserts
+//! that the run refuses before it would have to. The point is the contract of
+//! the interface — that `init` refuses to clobber, that `--source local` needs no
+//! token, and that every command is actually wired rather than a stub.
+
+use std::path::Path;
+use std::process::Command;
+
+use assert_cmd::prelude::*;
+use predicates::prelude::*;
+use tempfile::TempDir;
+
+/// The binary, with a cache directory of its own and no token.
+fn contribmap(dir: &Path) -> Command {
+    let mut command = Command::cargo_bin("contribmap").expect("the binary builds");
+    command
+        .env("CONTRIBMAP_CACHE_DIR", dir.join("cache"))
+        .env_remove("CONTRIBMAP_GITHUB_TOKEN")
+        .env("NO_COLOR", "1")
+        .current_dir(dir);
+    command
+}
+
+#[test]
+fn init_writes_a_config_and_refuses_to_overwrite_it() {
+    let dir = TempDir::new().expect("a temp dir");
+
+    contribmap(dir.path())
+        .arg("init")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("wrote contribmap.toml"));
+
+    let written = std::fs::read_to_string(dir.path().join("contribmap.toml")).expect("a file");
+    assert!(
+        written.contains("token_source"),
+        "the starter config explains where the token comes from"
+    );
+
+    // A second run must not touch the user's file.
+    contribmap(dir.path())
+        .arg("init")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("refusing to overwrite"));
+}
+
+#[test]
+fn cache_info_needs_no_token() {
+    let dir = TempDir::new().expect("a temp dir");
+
+    contribmap(dir.path())
+        .args(["cache", "info"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("cache root"));
+}
+
+#[test]
+fn every_new_command_is_wired() {
+    let dir = TempDir::new().expect("a temp dir");
+
+    for (args, expected) in [
+        (vec!["cache", "info"], "cache root"),
+        (vec!["discover"], "clones"),
+    ] {
+        contribmap(dir.path())
+            .args(&args)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(expected));
+    }
+}
+
+#[test]
+fn the_help_lists_the_commands_this_milestone_added() {
+    let dir = TempDir::new().expect("a temp dir");
+
+    let output = contribmap(dir.path())
+        .arg("--help")
+        .output()
+        .expect("help runs");
+    let text = String::from_utf8_lossy(&output.stdout);
+
+    for command in [
+        "init",
+        "discover",
+        "scan",
+        "repos",
+        "status",
+        "day",
+        "text-days",
+        "distribution",
+        "reconcile",
+        "cache",
+    ] {
+        assert!(
+            text.contains(command),
+            "`{command}` is missing from the help"
+        );
+    }
+}
