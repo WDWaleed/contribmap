@@ -10,13 +10,34 @@ use chrono::NaiveDate;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use contribmap_core::config::{Include, Model, Overrides, Source};
 
+/// D27's privacy statement, reproduced word for word in README, `--help` and
+/// the GUI's About section.
+///
+/// The backticks are the decision's Markdown; a plain-text surface prints the
+/// same sentence without them. `docs/faq.md` carries the full statement and
+/// the test in `tests/docs.rs` asserts the README still has it.
+pub const PRIVACY: &str = "\
+With the GitHub layer enabled the tool sends the user's token and GraphQL queries \
+(account identity, date ranges, repository and contribution fields) to api.github.com \
+and nothing else, nowhere else. Retrieved data is processed on this machine and cached \
+locally (D17), including private repository names the token can see; the cache can be \
+cleared with `contribmap cache clear`. The tool collects no analytics and makes no other \
+external requests. With `source = \"local\"` it makes no network requests at all. The \
+token is never stored or logged by the tool.";
+
 /// Check a commit-art plan against the GitHub contribution graph.
 ///
 /// Reports what GitHub shows (the actual layer) next to what your local clones
 /// contain but GitHub has not counted yet (the projection), always labelled so
 /// the two can never be confused.
 #[derive(Debug, Parser)]
-#[command(name = "contribmap", version, long_about = None)]
+#[command(
+    name = "contribmap",
+    bin_name = "contribmap",
+    version,
+    long_about = None,
+    after_long_help = PRIVACY
+)]
 pub struct Cli {
     /// Options that apply to every subcommand.
     #[command(flatten)]
@@ -314,6 +335,16 @@ pub enum Command {
         #[arg(long)]
         open: bool,
     },
+
+    /// Print a shell completion script.
+    Completions {
+        /// The shell to write the completion script for.
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
+
+    /// Print the manual page in roff format.
+    Manpage,
 }
 
 /// `export --format`.

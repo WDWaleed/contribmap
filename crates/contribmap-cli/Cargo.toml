@@ -22,6 +22,8 @@ test-support = ["contribmap-core/test-support"]
 [dependencies]
 chrono.workspace = true
 clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
 comfy-table.workspace = true
 contribmap-core.workspace = true
 contribmap-server.workspace = true

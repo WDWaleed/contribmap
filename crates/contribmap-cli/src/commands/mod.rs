@@ -18,6 +18,7 @@ pub mod graph;
 pub mod init;
 pub mod plan;
 pub mod reconcile;
+pub mod reference;
 pub mod repos;
 pub mod scan;
 pub mod serve;

@@ -1,8 +1,5 @@
 # contribmap
 
-**Status: pre-release.** No command works yet; this milestone establishes the
-workspace, the tooling and the gates.
-
 `contribmap` compares two views of your GitHub contribution graph and tells you
 whether a planned commit-art schedule is landing.
 
@@ -19,15 +16,95 @@ whether a planned commit-art schedule is landing.
 Both layers are checked against your plan file, and the result is reported in
 the terminal and in a local web UI served from `127.0.0.1`.
 
-## Build
+![The year graph in the local web interface](docs/images/graph.png)
+
+*The year graph, with the projection drawn apart from GitHub's own counts and
+every number carrying where it came from. Screenshot made with `--redact`.*
+
+![The day drawer](docs/images/day.png)
+
+*One day in full: GitHub's count, the clones' commits, the projection and the
+reconciliation. Screenshot made with `--redact`.*
+
+## Install
 
 Requires the toolchain pinned in `rust-toolchain.toml` (installed automatically
-by `rustup`).
+by `rustup`) and `git` on `PATH`.
 
 ```sh
-cargo build --workspace
-cargo run -q -p contribmap-cli -- --help
+cargo build --release -p contribmap-cli
 ```
+
+The binary is `target/release/contribmap` (`contribmap.exe` on Windows). The web
+interface is embedded at build time: build it first with `npm --prefix web ci &&
+npm --prefix web run build`, or the binary carries a placeholder page.
+
+Release builds for Windows, macOS and Linux are attached to each tagged release
+by the release workflow.
+
+## Quick start
+
+```sh
+contribmap init
+```
+
+This writes `contribmap.toml` from the shipped example. Set `plan`, `emails`
+and `roots`, then give the tool a GitHub token — it is read from
+`CONTRIBMAP_GITHUB_TOKEN`, or from `gh auth token` with `token_source = "gh"`.
+
+```sh
+contribmap status
+contribmap graph --mode projected
+contribmap check
+contribmap serve --open
+```
+
+`status` prints where the year stands, `graph` draws it, `check` exits non-zero
+when the plan is not being met, and `serve` opens the local web interface.
+
+## Documentation
+
+- [`docs/cli.md`](docs/cli.md) — every command, flag and value, generated from
+  the binary; exit codes and environment variables.
+- [`docs/configuration.md`](docs/configuration.md) — every configuration key,
+  its default and an example.
+- [`docs/gui.md`](docs/gui.md) — the web interface: the graph, the controls,
+  the day drawer and the panels.
+- [`docs/faq.md`](docs/faq.md) — how GitHub counts contributions, what
+  "actual" and "projected" mean, eligibility, completeness states, the caches,
+  calibration and a worked example.
+- [`docs/api.md`](docs/api.md) — the local HTTP API.
+- [`docs/performance.md`](docs/performance.md) — the measured numbers and how to
+  reproduce them.
+- [`docs/threat_model.md`](docs/threat_model.md) — what the tool protects
+  against and what it does not.
+- [`docs/decisions.md`](docs/decisions.md) — every fixed decision and the
+  recorded reasons for deviations.
+- [`docs/experiments.md`](docs/experiments.md) — the GitHub behaviour
+  experiments the tool's assumptions depend on.
+- [`docs/github_verification.md`](docs/github_verification.md) — the live API
+  verification report.
+
+Shell completions live in [`completions/`](completions/) and the man page is
+[`docs/contribmap.1`](docs/contribmap.1). To regenerate all of them after a
+change to the command line:
+
+```sh
+CONTRIBMAP_BLESS=1 cargo test -p contribmap-cli --test reference
+```
+
+## Privacy
+
+With the GitHub layer enabled the tool sends the user's token and GraphQL
+queries (account identity, date ranges, repository and contribution fields) to
+`api.github.com` and nothing else, nowhere else. Retrieved data is processed on
+this machine and cached locally (D17), including private repository names the
+token can see; the cache can be cleared with `contribmap cache clear`. The tool
+collects no analytics and makes no other external requests. With
+`source = "local"` it makes no network requests at all. The token is never
+stored or logged by the tool.
+
+## Development
 
 The Rust gate, which must pass before every commit:
 
@@ -37,31 +114,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-The web gate, from the milestone that adds the UI:
+The web gate:
 
 ```sh
 npm --prefix web run lint
 npm --prefix web test -- --run
 npm --prefix web run build
 ```
-
-## Documentation
-
-- `docs/decisions.md` — every fixed decision, plus the recorded reasons for
-  deviations.
-- `docs/experiments.md` — the GitHub behaviour experiments the tool's
-  assumptions depend on, and how to run them.
-- `docs/github_verification.md` — the live API verification report.
-- `docs/performance.md` — the measured numbers, how to reproduce them, and where
-  the remaining time goes.
-
-## Privacy
-
-With the GitHub layer enabled the tool sends your token and GraphQL queries
-(account identity, date ranges, repository and contribution fields) to
-`api.github.com` and nothing else, nowhere else. Retrieved data is processed on
-this machine and cached locally, including private repository names the token
-can see; the cache can be cleared with `contribmap cache clear`. The tool
-collects no analytics and makes no other external requests. With
-`source = "local"` it makes no network requests at all. The token is never
-stored or logged by the tool.

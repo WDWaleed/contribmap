@@ -15,6 +15,7 @@ import { useRef } from 'react'
 import type { DayDetail, EffectiveConfig, Health, YearReport } from '../api/types'
 import { notesOf } from '../lib/notes'
 import type { ViewState } from '../lib/view'
+import { About } from './About'
 import { DataAgeBadge, ProjectedBadge } from './Badge'
 import { Controls } from './Controls'
 import { DayDrawer } from './DayDrawer'
@@ -164,6 +165,7 @@ export function Shell({
                 <span>schema {String(health.schema_version)}</span>
                 <span>{report.viewer.login}</span>
                 {config.redact ? <span>redacted</span> : null}
+                <About />
             </footer>
         </div>
     )

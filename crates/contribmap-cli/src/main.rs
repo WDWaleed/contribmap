@@ -86,6 +86,15 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli) -> Result<ExitCode, Failure> {
+    // These two describe the binary rather than a run, so they are answered
+    // before the loader reads a configuration file: a broken contribmap.toml
+    // must not stop `completions` or `manpage` from working.
+    match &cli.command {
+        Some(Command::Completions { shell }) => return commands::reference::completions(*shell),
+        Some(Command::Manpage) => return commands::reference::manpage(),
+        _ => {}
+    }
+
     let loaded = config::load(&cli.global.overrides(), |name| std::env::var(name).ok())
         .map_err(Failure::Config)?;
 
@@ -133,6 +142,8 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
             require_fresh,
         }) => commands::check::run(&cli.global, &loaded, today, *strict, *require_fresh),
         Some(Command::Calibrate) => commands::calibrate::run(&cli.global, &loaded, today),
+        // Answered before the loader ran, above.
+        Some(Command::Completions { .. } | Command::Manpage) => unreachable!("answered above"),
         None => {
             // No subcommand is not an error; show what is available.
             Cli::command()

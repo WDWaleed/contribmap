@@ -1,0 +1,169 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH contribmap 1  "contribmap 1.0.0-rc.1" 
+.SH NAME
+contribmap \- Check a commit\-art plan against the GitHub contribution graph
+.SH SYNOPSIS
+\fBcontribmap\fR [\fB\-\-config\fR] [\fB\-\-year\fR] [\fB\-\-source\fR] [\fB\-\-target\fR] [\fB\-\-include\fR] [\fB\-\-merges\fR] [\fB\-\-no\-merges\fR] [\fB\-\-model\fR] [\fB\-\-json\fR] [\fB\-\-no\-color\fR] [\fB\-\-no\-cache\fR] [\fB\-\-refresh\fR] [\fB\-\-allow\-local\-fallback\fR] [\fB\-\-today\fR] [\fB\-\-redact\fR] [\fB\-\-jobs\fR] [\fB\-\-verbose\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIsubcommands\fR]
+.SH DESCRIPTION
+Check a commit\-art plan against the GitHub contribution graph
+.SH OPTIONS
+.TP
+\fB\-\-config\fR \fI<FILE>\fR
+Configuration file to read instead of the default locations
+.TP
+\fB\-\-year\fR \fI<YEAR>\fR
+Plan year to report on
+.TP
+\fB\-\-source\fR \fI<MODE>\fR
+Which layers to use
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+both: GitHub and local clones
+.IP \(bu 2
+github: GitHub only
+.IP \(bu 2
+local: Local clones only; no network
+.RE
+.TP
+\fB\-\-target\fR \fI<N>\fR
+Contributions wanted on each text day; a count, not a level
+.TP
+\fB\-\-include\fR \fI<TERMS>\fR
+Local\-only terms to include in the projection
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+unpushed: Unpushed commits on the default branch
+.IP \(bu 2
+pending: Commits reachable only from other branches
+.IP \(bu 2
+unreflected_future: Future\-dated commits GitHub has not counted
+.RE
+.TP
+\fB\-\-merges\fR
+Count merge commits (the default)
+.TP
+\fB\-\-no\-merges\fR
+Leave merge commits out
+.TP
+\fB\-\-model\fR \fI<MODEL>\fR
+Level model used for projections
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+active_day_quartiles: Quartiles of the year\*(Aqs active days
+.IP \(bu 2
+quarters_of_max: Fractions of the target. Legacy
+.RE
+.TP
+\fB\-\-json\fR
+Machine\-readable output on stdout
+.TP
+\fB\-\-no\-color\fR
+Never emit ANSI colour, whatever the terminal supports
+.TP
+\fB\-\-no\-cache\fR
+Ignore the caches for this run
+.TP
+\fB\-\-refresh\fR
+Refetch from GitHub even inside the cache lifetime
+.TP
+\fB\-\-allow\-local\-fallback\fR
+Fall back to local commits only when GitHub is unavailable
+.TP
+\fB\-\-today\fR \fI<YYYY\-MM\-DD>\fR
+Treat this date as today
+.TP
+\fB\-\-redact\fR
+Hash repository names, paths, logins and subjects in every output
+.TP
+\fB\-\-jobs\fR \fI<N>\fR
+Repositories to scan in parallel
+.TP
+\fB\-\-verbose\fR
+Explain what the tool resolved and where it read it from
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH SUBCOMMANDS
+.TP
+contribmap\-init(1)
+Write a configuration file from the shipped example
+.TP
+contribmap\-calendar(1)
+Print the contribution calendar as GitHub reports it
+.TP
+contribmap\-github(1)
+Inspect GitHub access and the API surface
+.TP
+contribmap\-scan(1)
+Scan the local clones
+.TP
+contribmap\-discover(1)
+Find clones under the configured roots
+.TP
+contribmap\-repos(1)
+List the repositories GitHub knows and whether they are cloned
+.TP
+contribmap\-status(1)
+The at\-a\-glance summary
+.TP
+contribmap\-plan(1)
+What every text day still needs, and what would overflow it
+.TP
+contribmap\-day(1)
+One day in detail
+.TP
+contribmap\-text\-days(1)
+One row per text day
+.TP
+contribmap\-distribution(1)
+Commit contributions per repository on text days
+.TP
+contribmap\-reconcile(1)
+Compare local commits with the API\*(Aqs per\-repository counts
+.TP
+contribmap\-graph(1)
+The year as a grid
+.TP
+contribmap\-export(1)
+Write the report as JSON or CSV
+.TP
+contribmap\-check(1)
+Fail when the plan is not being met
+.TP
+contribmap\-calibrate(1)
+Report how well the level model reproduces GitHub\*(Aqs levels
+.TP
+contribmap\-cache(1)
+Inspect or clear the caches
+.TP
+contribmap\-serve(1)
+Serve the local API and the embedded web interface
+.TP
+contribmap\-completions(1)
+Print a shell completion script
+.TP
+contribmap\-manpage(1)
+Print the manual page in roff format
+.TP
+contribmap\-help(1)
+Print this message or the help of the given subcommand(s)
+.SH EXTRA
+With the GitHub layer enabled the tool sends the user\*(Aqs token and GraphQL queries (account identity, date ranges, repository and contribution fields) to api.github.com and nothing else, nowhere else. Retrieved data is processed on this machine and cached locally (D17), including private repository names the token can see; the cache can be cleared with `contribmap cache clear`. The tool collects no analytics and makes no other external requests. With `source = "local"` it makes no network requests at all. The token is never stored or logged by the tool.
+.SH VERSION
+v1.0.0\-rc.1

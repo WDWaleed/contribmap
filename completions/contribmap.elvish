@@ -1,0 +1,666 @@
+
+use builtin;
+use str;
+
+set edit:completion:arg-completer[contribmap] = {|@words|
+    fn spaces {|n|
+        builtin:repeat $n ' ' | str:join ''
+    }
+    fn cand {|text desc|
+        edit:complex-candidate $text &display=$text' '(spaces (- 14 (wcswidth $text)))$desc
+    }
+    var command = 'contribmap'
+    for word $words[1..-1] {
+        if (str:has-prefix $word '-') {
+            break
+        }
+        set command = $command';'$word
+    }
+    var completions = [
+        &'contribmap'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+            cand init 'Write a configuration file from the shipped example'
+            cand calendar 'Print the contribution calendar as GitHub reports it'
+            cand github 'Inspect GitHub access and the API surface'
+            cand scan 'Scan the local clones'
+            cand discover 'Find clones under the configured roots'
+            cand repos 'List the repositories GitHub knows and whether they are cloned'
+            cand status 'The at-a-glance summary'
+            cand plan 'What every text day still needs, and what would overflow it'
+            cand day 'One day in detail'
+            cand text-days 'One row per text day'
+            cand distribution 'Commit contributions per repository on text days'
+            cand reconcile 'Compare local commits with the API''s per-repository counts'
+            cand graph 'The year as a grid'
+            cand export 'Write the report as JSON or CSV'
+            cand check 'Fail when the plan is not being met'
+            cand calibrate 'Report how well the level model reproduces GitHub''s levels'
+            cand cache 'Inspect or clear the caches'
+            cand serve 'Serve the local API and the embedded web interface'
+            cand completions 'Print a shell completion script'
+            cand manpage 'Print the manual page in roff format'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'contribmap;init'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;calendar'= {
+            cand --day 'Explain this day in detail: its count, level and repositories'
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;github'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand verify 'Run a fixed battery of read-only probes and print a Markdown report'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'contribmap;github;verify'= {
+            cand --out 'Write the report to this file as well as to stdout'
+            cand --probe-day 'Also report this day''s calendar count and `occurredAt` values'
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;github;help'= {
+            cand verify 'Run a fixed battery of read-only probes and print a Markdown report'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'contribmap;github;help;verify'= {
+        }
+        &'contribmap;github;help;help'= {
+        }
+        &'contribmap;scan'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --fetch 'Run `git fetch --all --prune` in every clone first'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;discover'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --rediscover 'Ignore the cached walk and read the disk again'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;repos'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;status'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;plan'= {
+            cand --date 'One day in full'
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;day'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;text-days'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;distribution'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;reconcile'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;graph'= {
+            cand --mode 'What the cells show'
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --compact 'One character per day instead of two'
+            cand --ascii 'Digits instead of blocks, for terminals without colour'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;export'= {
+            cand --format 'The file format'
+            cand --out 'Write to this file instead of stdout'
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --force 'Overwrite `--out` if it already exists'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;check'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --strict 'Fail on warnings as well as on critical findings'
+            cand --require-fresh 'Refuse a cached answer; refetch even inside the cache lifetime'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;calibrate'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;cache'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand info 'Show what the caches hold and where they live'
+            cand clear 'Remove cache entries'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'contribmap;cache;info'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;cache;clear'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --api 'Clear the API cache'
+            cand --scan 'Clear the local scan cache'
+            cand --discovery 'Clear the cached discovery walk'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;cache;help'= {
+            cand info 'Show what the caches hold and where they live'
+            cand clear 'Remove cache entries'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'contribmap;cache;help;info'= {
+        }
+        &'contribmap;cache;help;clear'= {
+        }
+        &'contribmap;cache;help;help'= {
+        }
+        &'contribmap;serve'= {
+            cand --port 'Port to bind; 0 picks a free one'
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --open 'Open a browser on start'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;completions'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;manpage'= {
+            cand --config 'Configuration file to read instead of the default locations'
+            cand --year 'Plan year to report on'
+            cand --source 'Which layers to use'
+            cand --target 'Contributions wanted on each text day; a count, not a level'
+            cand --include 'Local-only terms to include in the projection'
+            cand --model 'Level model used for projections'
+            cand --today 'Treat this date as today'
+            cand --jobs 'Repositories to scan in parallel'
+            cand --merges 'Count merge commits (the default)'
+            cand --no-merges 'Leave merge commits out'
+            cand --json 'Machine-readable output on stdout'
+            cand --no-color 'Never emit ANSI colour, whatever the terminal supports'
+            cand --no-cache 'Ignore the caches for this run'
+            cand --refresh 'Refetch from GitHub even inside the cache lifetime'
+            cand --allow-local-fallback 'Fall back to local commits only when GitHub is unavailable'
+            cand --redact 'Hash repository names, paths, logins and subjects in every output'
+            cand --verbose 'Explain what the tool resolved and where it read it from'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'contribmap;help'= {
+            cand init 'Write a configuration file from the shipped example'
+            cand calendar 'Print the contribution calendar as GitHub reports it'
+            cand github 'Inspect GitHub access and the API surface'
+            cand scan 'Scan the local clones'
+            cand discover 'Find clones under the configured roots'
+            cand repos 'List the repositories GitHub knows and whether they are cloned'
+            cand status 'The at-a-glance summary'
+            cand plan 'What every text day still needs, and what would overflow it'
+            cand day 'One day in detail'
+            cand text-days 'One row per text day'
+            cand distribution 'Commit contributions per repository on text days'
+            cand reconcile 'Compare local commits with the API''s per-repository counts'
+            cand graph 'The year as a grid'
+            cand export 'Write the report as JSON or CSV'
+            cand check 'Fail when the plan is not being met'
+            cand calibrate 'Report how well the level model reproduces GitHub''s levels'
+            cand cache 'Inspect or clear the caches'
+            cand serve 'Serve the local API and the embedded web interface'
+            cand completions 'Print a shell completion script'
+            cand manpage 'Print the manual page in roff format'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'contribmap;help;init'= {
+        }
+        &'contribmap;help;calendar'= {
+        }
+        &'contribmap;help;github'= {
+            cand verify 'Run a fixed battery of read-only probes and print a Markdown report'
+        }
+        &'contribmap;help;github;verify'= {
+        }
+        &'contribmap;help;scan'= {
+        }
+        &'contribmap;help;discover'= {
+        }
+        &'contribmap;help;repos'= {
+        }
+        &'contribmap;help;status'= {
+        }
+        &'contribmap;help;plan'= {
+        }
+        &'contribmap;help;day'= {
+        }
+        &'contribmap;help;text-days'= {
+        }
+        &'contribmap;help;distribution'= {
+        }
+        &'contribmap;help;reconcile'= {
+        }
+        &'contribmap;help;graph'= {
+        }
+        &'contribmap;help;export'= {
+        }
+        &'contribmap;help;check'= {
+        }
+        &'contribmap;help;calibrate'= {
+        }
+        &'contribmap;help;cache'= {
+            cand info 'Show what the caches hold and where they live'
+            cand clear 'Remove cache entries'
+        }
+        &'contribmap;help;cache;info'= {
+        }
+        &'contribmap;help;cache;clear'= {
+        }
+        &'contribmap;help;serve'= {
+        }
+        &'contribmap;help;completions'= {
+        }
+        &'contribmap;help;manpage'= {
+        }
+        &'contribmap;help;help'= {
+        }
+    ]
+    $completions[$command]
+}
