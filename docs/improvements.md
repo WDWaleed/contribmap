@@ -75,11 +75,18 @@ the default branch is already at 12.
 `state` is `full`, `short` or `over`, computed from `certain`; `at_risk` is a
 separate boolean from `projected > target`.
 
-`plan` generalises something the summary already does. `next_text_day` names the
-first day owed commits and, since the fix in `4720e9d`, includes days that have
-already passed — because a commit can be dated backwards, so a missed day stays
-fillable. What `plan` adds is the same answer for *every* date, with the
-`certain` / `projected` split that a single pointer cannot carry.
+The summary also carries `first_text_day_owed_commits`: the earliest plan date,
+past or future, whose `certain` is below the target. It is the single value to
+act on — the day you fill next, whether by backdating or by planning ahead — and
+it is what makes the document usable without reading the `days` array.
+
+It is deliberately **not** the same number as the report's
+`next_text_day_needing_contributions`, which is computed from `projected`. The
+two diverge on a day whose branches would fill it: `certain` 8 with 6 pending is
+still owed four commits if the branch never merges, while `projected` 14 says it
+is already full. The plan answers "what must I still commit", so it uses
+`certain`; the report answers "what will GitHub count", so it uses `projected`.
+Both are right, and the field names say which is which.
 
 Text output is a table of the dates with activity, plus a summary line. `--json`
 is the same rows, for an agent or a generator to consume:
@@ -101,7 +108,8 @@ is the same rows, for an agent or a generator to consume:
      "state":"short","at_risk":false}
   ],
   "summary": {"text_days":135,"full":2,"short":133,"over":0,
-              "at_risk":1,"remaining":1588}
+              "at_risk":1,"remaining":1588,
+              "first_text_day_owed_commits":"2027-01-17"}
 }
 ```
 
@@ -114,7 +122,8 @@ is the same rows, for an agent or a generator to consume:
   budgets, print the table or the JSON.
 - Tests: the derived numbers on a hand-built day; `remaining` never goes negative
   without `state` becoming `over`; a date with no activity is omitted from the
-  table but counted in the summary.
+  table but counted in the summary; `first_text_day_owed_commits` picks a past day
+  over a later one, and is absent when every date is filled.
 
 ### Why there is no `--write`
 
