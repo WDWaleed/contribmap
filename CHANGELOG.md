@@ -7,6 +7,125 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2027-01-23
+
+The release candidate. Nothing new to look at, which is the point: this release is
+the tool asked the questions its author did not think of — a shallow clone, a
+worktree, an empty repository, a calendar whose total disagrees with its own days,
+a token revoked halfway through a run — and answering with data or a named error
+instead of a guess. Most of those already behaved correctly, so most of what is
+here is proof rather than repair. The rest is speed: a scan that asks git each
+question once is four times faster than one that asked twice, and the default
+scan is no longer serial.
+
+### Added
+
+- `docs/performance.md` and the benchmark behind it
+  (`crates/contribmap-core/src/bench.rs`): the discovery walk, reading the
+  clones, a cold and a warm scan, the whole run, projection and analysis, report
+  and serialisation, an API refresh and resident memory, measured on a
+  deterministic 50-repository, 10 000-commit fixture. The benchmark is the only
+  source these figures may come from.
+- `contribmap-testkit::scale`: a fixture builder that writes the 10 000 commits
+  through `git fast-import` deterministically, so a performance claim can be
+  re-measured instead of remembered.
+- Sixteen edge-case shapes in `crates/contribmap-core/tests/edge_cases.rs`: an
+  empty repository, a tag-only clone, a shallow clone and its unshallowing, a
+  detached head, a worktree, a submodule, a non-UTF-8 message, a pre-epoch stamp,
+  a future-dated commit, a clock-skewed commit, a 4000-character subject, a
+  replace ref, a clone that never answers, a directory that is not a repository,
+  and one broken clone among good ones.
+- Eight GitHub shapes in `github::edge_cases`: an account with no contributions,
+  a year whose first and last weeks are partial, an unknown `contributionLevel`, a
+  calendar whose total disagrees with its days, a year at exactly the 366-day span
+  limit, a repository renamed since the contribution, a breakdown truncated by
+  `maxRepositories`, and a token revoked between the identity query and the
+  calendar.
+- A `release` job in continuous integration on all three platforms. It builds the
+  UI, then the binary with `--locked`, then *runs* it and asserts the embedded
+  shell is the real one — `web/dist/index.html` must carry a script tag and the
+  binary must be over a megabyte. A release build that compiles but does not
+  start, or that ships the placeholder page, is not a release.
+- A `Goldens unchanged` step after the suite: `git diff --exit-code` over the
+  goldens and the web sources, so a report that changed shape without anyone
+  saying so fails there. On Windows the same step is the proof that
+  `.gitattributes` held the goldens at LF, because the comparison is byte for
+  byte.
+- A cross-platform section in `docs/manual_test.md` (A8): what each platform
+  needs, the commands, what to look at, and which of the claims are still
+  unverified.
+
+### Changed
+
+- Scanning asks git each question once. The refs are read once with
+  `%(symref)` and the default branch is decided from that snapshot, so the cache
+  key and the scan share one decision instead of computing it twice; the shallow
+  file answers "is this shallow", "from when" and "has it been unshallowed"
+  together; the shallow and grafts paths come from one `rev-parse --git-path`
+  with two arguments; `git --version` is asked once per scan rather than once per
+  repository; and `read_clones` asks its two questions per path in parallel,
+  folding the answers in walk order. On the fixture: a cold scan 20.5 s and 1000
+  git calls becomes 3.38 s and 201, a warm scan 33.9 s and 700 becomes 1.30 s and
+  101, the whole run 47.1 s becomes 4.67 s, and reading the clones 4.4 s becomes
+  1.59 s.
+- The scan-cache fingerprint is a pure function of what the scan has already
+  read, so it no longer asks git anything. Four parts left it because they were
+  never inputs: the root commits (a function of the refs), the replacement refs
+  (already in the refs listing), `HEAD`'s object (nothing reads it) and the remote
+  URL (matching decides the repository on every run).
+- The default parallelism is the `min(cores, 8)` D25 always said it was. It had
+  been one thread, because `jobs.unwrap_or(0).max(1)` turned rayon's "one per
+  core" into a single worker.
+- A warm scan cache used to cost more than the cold scan it replaced. It now
+  saves time as well as calls, and the two numbers are in `docs/performance.md`
+  rather than assumed.
+
+### Fixed
+
+- `--source local` reported a complete scan of nothing —
+  `local_scan: { "complete": true, "repos": [] }` — because with no repository
+  list every clone came back unmatched and only matched clones were scanned. A
+  clone with no repository to match is now scanned as itself, and its eligibility
+  reads `uncertain(unmatched, default_branch, relationship)` instead of claiming a
+  default branch nobody confirmed; `repos` labels it "local only".
+- A commit-only run printed `incomplete: a matched repository could not be read
+  in full` when nothing had failed to read, because the comparison was unknown
+  rather than the scan incomplete. The line is suppressed when the run is
+  commit-only, and the `commit-only` line states the real reason.
+- Shallow clones, worktrees, empty repositories, partial GitHub responses, rate
+  limits and access errors: all six already returned data or a named error, and
+  the work was proving it. What was missing was the proof and a place for the
+  next "git or GitHub did something odd" test to go.
+
+### Security
+
+- `docs/threat_model.md` now covers the whole tool rather than only the server:
+  untrusted inputs, what happens to the token, the network, subprocesses,
+  self-denial-of-service, and the things it deliberately does not protect
+  against — with the test commands that verify each claim.
+- Every parser the tool does not control has a property test: the git log
+  (arbitrary bytes, the record count, a wrong field count), the two plan
+  importers (arbitrary text, dates inside the plan year, a generated plan reading
+  back unchanged, a multi-character glyph refused), and the three GraphQL
+  response parsers, driven through the real entry points with generated JSON
+  whose keys come from the field vocabulary the queries actually use. The
+  property is not "it parses" but "it produces data or a named error, never a
+  panic and never a figure invented from a document that did not say it".
+- `crates/contribmap-cli/tests/secrets.rs` runs every command, with and without
+  `--verbose`, and asserts the token and a distinctive substring of it appear in
+  neither stream, that a refusal does not echo it back, and that it was never
+  written to the cache. It also pins which commands must not touch the network:
+  `source = "local"` makes no request for eleven of them, and does for
+  `calendar`, `repos`, `reconcile` and `calibrate`, because GitHub is their
+  subject.
+- A release build cannot be pointed at another API host. The override exists only
+  under `test-support`, and the `cfg` is the argument: the test that sets it is
+  not compiled into a release at all.
+- The dependency audit found no vulnerabilities in 251 crates. `serde` 1.0.229
+  had been yanked and is now 1.0.230; `chrono`'s RUSTSEC-2026-0543 (unmaintained,
+  no fixed upgrade) is accepted with its reason recorded in
+  `docs/decisions.md`; `npm audit` reports nothing.
+
 ## [0.7.0] - 2027-01-22
 
 The remainder. A text day's count has always split in two: the commits GitHub
@@ -374,7 +493,8 @@ and two commands that let the user check the tool against their own profile.
   before it reaches the network, because a classic token would carry write
   access.
 
-[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/WDWaleed/contribmap/compare/v0.7.0...v1.0.0-rc.1
 [0.7.0]: https://github.com/WDWaleed/contribmap/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/WDWaleed/contribmap/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/WDWaleed/contribmap/compare/v0.4.0...v0.5.0
