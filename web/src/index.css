@@ -1,18 +1,35 @@
 @import 'tailwindcss';
 
 /*
- * The palette is a set of CSS variables rather than Tailwind's own colours, so
- * the theme toggle changes one attribute and everything follows. Values come
- * from GitHub's own ramps: the dark theme is the default (D12) and the light one
- * is there for a room with the sun in it.
+ * Design tokens (docs/ui_overhaul/style_guide.md §2). Every colour a component
+ * uses is a semantic token defined here and mapped into Tailwind below, so a
+ * theme is one attribute on <html> and no component names a palette colour.
+ *
+ * The level ramp (--l0 … --l4) is the exception it always was: the dark ramp is
+ * the configured [palette], overridden at runtime, and the light ramp is fixed —
+ * palette.test.ts reads this file and pins it against LIGHT_RAMP in palette.ts.
  */
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-edge: var(--edge);
+  --color-edge-strong: var(--edge-strong);
   --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-crit: var(--crit);
+  --color-crit-soft: var(--crit-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-l0: var(--l0);
   --color-l1: var(--l1);
   --color-l2: var(--l2);
@@ -20,15 +37,42 @@
   --color-l4: var(--l4);
 }
 
+/* Static theme values: the type stacks, the radius scale and the two shadows. */
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+
+  --radius-control: 0.625rem;
+  --radius-card: 0.875rem;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-drawer: 0 16px 48px rgba(0, 0, 0, 0.45);
+}
+
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --canvas: #0d1117;
-  --surface: #161b22;
-  --edge: #30363d;
-  --ink: #e6edf3;
-  --muted: #8b949e;
-  --accent: #2f81f7;
+  --canvas: #0b0f14;
+  --surface: #11161d;
+  --surface-2: #161d26;
+  --surface-3: #1c2530;
+  --edge: #222c38;
+  --edge-strong: #33414f;
+  --ink: #e9eef4;
+  --ink-2: #b9c4d0;
+  --muted: #8a97a6;
+  --accent: #4c8dff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(76, 141, 255, 0.14);
+  --ok: #3fb950;
+  --ok-soft: rgba(63, 185, 80, 0.12);
+  --warn: #d29922;
+  --warn-soft: rgba(210, 153, 34, 0.12);
+  --crit: #f85149;
+  --crit-soft: rgba(248, 81, 73, 0.12);
+  --info: #58a6ff;
+  --info-soft: rgba(88, 166, 255, 0.12);
   --l0: #161b22;
   --l1: #033a16;
   --l2: #196c2e;
@@ -40,10 +84,24 @@
   color-scheme: light;
   --canvas: #ffffff;
   --surface: #f6f8fa;
-  --edge: #d0d7de;
+  --surface-2: #eef2f6;
+  --surface-3: #e6ebf1;
+  --edge: #d8dee6;
+  --edge-strong: #b9c3ce;
   --ink: #1f2328;
-  --muted: #59636e;
+  --ink-2: #3b4450;
+  --muted: #5c6875;
   --accent: #0969da;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(9, 105, 218, 0.1);
+  --ok: #1a7f37;
+  --ok-soft: rgba(26, 127, 55, 0.1);
+  --warn: #9a6700;
+  --warn-soft: rgba(154, 103, 0, 0.1);
+  --crit: #cf222e;
+  --crit-soft: rgba(207, 34, 46, 0.1);
+  --info: #0969da;
+  --info-soft: rgba(9, 105, 218, 0.1);
   --l0: #ebedf0;
   --l1: #9be9a8;
   --l2: #40c463;
@@ -51,23 +109,40 @@
   --l4: #216e39;
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
 
-body {
-  margin: 0;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  /* One focus ring for everything interactive; components do not redefine it. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
