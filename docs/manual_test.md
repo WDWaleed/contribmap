@@ -309,3 +309,102 @@ run it once against the real server before believing the suite.
   embeds `web/dist` at compile time, and a debug build reads it from disk.
 - The e2e run takes about 30 s once the binary and the browser are built, and
   builds the fixture from scratch each time (~25 s of `git`).
+
+---
+
+## Cross-platform (M8.4, A8)
+
+The CI matrix builds and tests on Ubuntu, Windows and macOS. What it cannot do is
+notice that the *terminal* looks wrong, that a path is rendered with the wrong
+separator, or that a dialog is unreadable — so this section is the part a person
+runs, once per platform, against the same repository.
+
+### What each platform needs
+
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| `git` | any recent; the tool runs whatever is on `PATH` | Git for Windows, and `git.exe` reachable from the shell that starts the tool | the Xcode command-line tools' `git`, or a Homebrew one |
+| Rust | 1.99, from `rust-toolchain.toml` | same, with the MSVC toolchain (the workspace forbids `unsafe`, so nothing needs a C compiler of its own) | same |
+| Node | the version in `web/.nvmrc` | same | same |
+| Terminal | any UTF-8 terminal | Windows Terminal, **not** the legacy console: the grid uses block characters and box drawing | any UTF-8 terminal |
+
+The tool never shells out to a POSIX utility, so nothing here needs `bash` except
+the two `scripts/*.sh` helpers, which are development-only.
+
+### Commands
+
+```bash
+# Build with the real UI embedded, then use that binary for everything below.
+npm --prefix web ci && npm --prefix web run build
+cargo build --release -p contribmap-cli
+
+contribmap --version
+contribmap --help
+contribmap discover
+contribmap status
+contribmap plan
+contribmap day <a plan date>
+contribmap graph
+contribmap text-days
+contribmap export --format csv > /tmp/report.csv
+contribmap serve --open
+```
+
+### What to check
+
+- **`--version`** matches `Cargo.toml` and the newest `CHANGELOG.md` heading.
+- **`discover`** finds the clones and reports how many, plus how many directories
+  it visited. The count is the check; no command prints a clone's path in a
+  report, so a path only appears in an error message (`permission denied: …`) —
+  and there it is spelled the way the platform spells it, not normalised to
+  forward slashes. A redacted run replaces it with a pseudonym.
+- **`status`, `plan`, `day`, `graph`, `text-days`** line up: the box drawing is
+  unbroken, columns do not wrap, and no glyph is replaced by `?`. On Windows this
+  is the check that the console can render UTF-8 — the legacy console often
+  cannot, which is why Windows Terminal is the recommendation above rather than a
+  preference.
+- **`graph`** colour: red for the days that count, and legible in both terminal
+  themes. `--ascii` is the fallback if a font has no block characters.
+- **`export --format csv`** opens in a spreadsheet with the columns in the right
+  place — the file is written with LF endings on every platform, and a
+  spreadsheet that guesses wrong is a bug worth reporting.
+- **`serve --open`** opens a browser, the page loads, and the URL in the address
+  bar has no `#t=` fragment left after the page settles.
+- **Commit dates are local, not shifted.** A commit made at noon UTC appears on
+  the same date in a timezone east or west of UTC. The automated tests run under
+  `TZ=UTC` and `TZ=Asia/Karachi`; a third zone west of UTC is worth a manual look
+  because no test uses one.
+
+### What was found on Windows
+
+Recorded because each of these cost real time and none is obvious from the code:
+
+- **`tasklist /FO LIST /NH` is rejected** — `/NH` is allowed only for `TABLE` and
+  `CSV`. The benchmark reads the resident set from the `Mem Usage:` label
+  instead, and `CSV` is unusable because it splits `12,345 K` on the comma.
+- **Line endings.** The goldens are compared byte for byte, so `.gitattributes`
+  pins `eol=lf` for them; a checkout with CRLF would fail
+  `the_year_report_matches_its_golden` on Windows only. The `Goldens unchanged`
+  CI step is the same check from the other side.
+- **A Python-written file is not a Rust-written file.** Writing JSON from a
+  script that opens in text mode produced CRLF and broke `prettier --check` on
+  `package.json`. Everything that writes a file the tool or the UI reads opens it
+  in binary mode.
+- **A file the process still holds cannot be deleted**, so `cargo clean` fails
+  with `Access is denied (os error 5)` while a binary from that directory is
+  running. The incremental-compilation warnings cargo prints between runs are its
+  own housekeeping; `CARGO_INCREMENTAL=0` silences them.
+- **`git rev-parse --git-path` returns absolute paths under a worktree** and
+  relative ones otherwise; the code resolves both against the repository path
+  rather than assuming either.
+- **A spawn costs ~14 ms** on this machine, which is why the scan is measured in
+  `git` calls rather than bytes (`performance.md`). That figure is Windows'; no
+  Linux figure has been taken, so a change that adds a call may be invisible in
+  CI and obvious to you.
+
+### Still needs the owner's eyes
+
+- A run on **macOS**, which no test has ever executed: the matrix will do it on
+  the next push, and this section should be filled in from that run.
+- A run on **Linux** against a real repository set rather than the fixture.
+- Whether the grid is legible on each platform's default terminal font.

@@ -69,9 +69,91 @@ jobs:
       - name: Test (test-support)
         run: cargo test -p contribmap-cli --features test-support
 
+      # A golden that differs from the checkout is a report that changed shape
+      # without anyone saying so — and on Windows it is also the check that
+      # `.gitattributes` kept the goldens at LF, because the comparison is a
+      # byte comparison of what is on disk with what the code produces (M8.4).
+      - name: Goldens unchanged
+        run: git diff --exit-code -- crates/contribmap-core/tests/golden web/src
+
+  # The release binary, on every platform: `web/dist` is embedded at compile
+  # time, so this is the job that proves a platform can build the thing users
+  # download. It builds the UI first, then the binary, then runs it — a release
+  # build that compiles but does not start is not a release.
+  release:
+    name: release build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Toolchain
+        run: rustup show
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        working-directory: web
+        run: npm ci
+
+      # Without this the binary embeds the placeholder page and still builds,
+      # which is why the UI comes first and the asset is checked below.
+      - name: Build the UI
+        working-directory: web
+        run: npm run build
+
+      - name: Build
+        run: cargo build --release --locked -p contribmap-cli
+
+      - name: It runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=target/release/contribmap
+          [ -f "$binary.exe" ] && binary="$binary.exe"
+          "$binary" --version
+          "$binary" --help > /dev/null
+
+      # The bundle, not the placeholder: the shell it embeds names the script it
+      # loads, and the placeholder does not.
+      - name: The real UI is embedded
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! grep -qi '<script' web/dist/index.html; then
+            echo "web/dist/index.html has no script tag; the UI did not build" >&2
+            exit 1
+          fi
+          # The binary is bigger than the placeholder page it would otherwise
+          # carry. A cheap floor, and it catches "the assets were dropped".
+          size=$(wc -c < "$(ls target/release/contribmap target/release/contribmap.exe 2>/dev/null | head -1)")
+          echo "binary is $size bytes"
+          test "$size" -gt 1000000
+
   web:
-    name: web (lint, test, build)
-    runs-on: ubuntu-latest
+    name: web (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     defaults:
       run:
         working-directory: web
@@ -104,11 +186,10 @@ jobs:
       - name: Build
         run: npm run build
 
-      # The binary embeds `web/dist` at compile time, so a build that the Rust
-      # side cannot serve is a broken release even though both halves passed.
-      - name: The Rust build picks the bundle up
-        working-directory: .
-        run: cargo build -p contribmap-cli
+      # The binary embeds `web/dist` at compile time, so a build the Rust side
+      # cannot serve is a broken release even though both halves passed. That is
+      # the `release` job's first claim now, and doing it here as well would
+      # compile the workspace three more times to prove the same thing.
 
   # One operating system only, on purpose: this job starts four processes, a
   # fake GitHub and a real browser, and its failures are almost never about the
