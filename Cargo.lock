@@ -395,7 +395,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "contribmap-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "assert_cmd",
  "chrono",
@@ -414,7 +414,7 @@ dependencies = [
 
 [[package]]
 name = "contribmap-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "contribmap-testkit",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "contribmap-server"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "chrono",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "contribmap-testkit"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "clap",
