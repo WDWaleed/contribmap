@@ -779,3 +779,33 @@ derived on read.
 **M2.3 is one commit, not two.** The plan asked for discovery and matching as
 separate commits, but they live in one module and share its types; splitting them
 produced an empty commit, which is worse than an honest combined one.
+
+### 2026-12-11 — The scan cache and the local layer's closeout (M2.7–M2.CL)
+
+**Only the expensive half is cached.** A scan is `git log` plus the `rev-list`
+sets, then a cheap pass that turns them into records. The cache stores the first
+part; the second is recomputed every run. That is what makes the plan's rule —
+"changing e-mail filters, plan or model does not invalidate" — true by
+construction rather than by remembering to exclude them from the key.
+
+**The fingerprint is a digest of every input, labelled.** Refs, head, shallow
+state *and a digest of the shallow file* (so `git fetch --unshallow` is noticed
+even though no ref moves), root commits (so a different repository created at the
+same path never hits), remotes, the resolved default ref, the extra projection
+branches, the matched GitHub default branch, replacement refs, grafts, and the
+versions of git and of the parser. Every part is labelled and the list is sorted
+before hashing, so adding an input later changes every fingerprint instead of
+silently colliding with the old shape.
+
+**A failed or partial scan is never stored.** A broken run must not become a
+later hit: the completeness is decided before the store, and only `Complete`
+writes.
+
+**`GitRunner` counts its calls.** The plan asked for a cache-hit test "asserted
+via a runner call counter", and a counter is cheaper to trust than a timing
+assertion: the test proves a second scan of an unchanged repository asks git less
+than the first, and that loading an entry asks it nothing at all.
+
+**`v0.2.0` is dated 2026-12-11** because every commit in M2 carries that date at
+the owner's request. The heading matches the commits it describes rather than the
+wall clock.
