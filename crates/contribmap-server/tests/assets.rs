@@ -82,9 +82,13 @@ async fn a_deep_link_is_answered_with_the_shell() {
 }
 
 #[tokio::test]
-async fn without_a_build_the_page_explains_what_is_missing() {
-    // `web/dist` holds only a `.gitkeep` until M6, so the placeholder is what a
-    // fresh clone serves. It must say so rather than look broken.
+async fn the_root_answers_with_an_uncached_html_document() {
+    // Which document is served depends on whether `web/dist` held a build when the
+    // test binary was compiled — `rust-embed` reads from disk in a debug build, so
+    // asserting the placeholder here would pass on a fresh clone and fail on a
+    // developer's machine. The invariant that holds either way is what matters to
+    // the browser: an HTML page that must not be cached. The placeholder's own
+    // text is pinned by a unit test in `src/assets.rs`.
     let response = send(
         router(),
         request("GET", "/").body(Body::empty()).expect("a request"),
@@ -98,6 +102,8 @@ async fn without_a_build_the_page_explains_what_is_missing() {
         "the shell must not be cached"
     );
     let body = text(response).await;
-    assert!(body.contains("the UI is not built"));
-    assert!(body.contains("npm run build"));
+    assert!(
+        body.contains("<!doctype html>"),
+        "expected an HTML document, got {body}"
+    );
 }

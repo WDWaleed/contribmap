@@ -1,9 +1,9 @@
 //! The single-page app, embedded in the binary (R22, D20).
 //!
-//! `web/dist` is compiled in at build time. Until M6 puts a build there, the
-//! folder holds only a `.gitkeep`, so the server answers with a page that says
-//! the UI has not been built and how to build it — a blank 404 would look like
-//! a broken server rather than a missing step.
+//! `web/dist` is compiled in at build time. When the folder holds only a
+//! `.gitkeep` — a fresh clone, or a binary built before the UI was — the server
+//! answers with a page that says the UI has not been built and how to build it.
+//! A blank 404 would look like a broken server rather than a missing step.
 //!
 //! Every asset response carries the headers D18 asks for, and the path is
 //! checked before it is looked up: `rust-embed` cannot escape its own folder,
@@ -14,7 +14,8 @@ use axum::http::{header, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
 
-/// The compiled front end, or an empty folder before M6.
+/// The compiled front end, or a folder holding only a `.gitkeep` before it is
+/// built.
 #[derive(RustEmbed)]
 #[folder = "../../web/dist/"]
 struct Assets;
@@ -219,6 +220,18 @@ mod tests {
         assert!(has_content_hash("assets/index-4f3a9c21.js"));
         assert!(!has_content_hash("assets/index.js"));
         assert!(!has_content_hash("index.html"));
+    }
+
+    #[test]
+    fn the_placeholder_says_how_to_build_the_ui() {
+        // Checked here rather than over HTTP because `rust-embed` reads `web/dist`
+        // from disk in a debug build, so whether the route serves the placeholder
+        // or a real shell depends on the machine the test runs on. The text itself
+        // is a compile-time constant and is the part worth pinning: a blank page
+        // would look like a broken server rather than a missing build step.
+        assert!(PLACEHOLDER.starts_with("<!doctype html>"));
+        assert!(PLACEHOLDER.contains("the UI is not built"));
+        assert!(PLACEHOLDER.contains("npm run build"));
     }
 
     #[test]
