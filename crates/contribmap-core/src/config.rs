@@ -446,7 +446,22 @@ pub fn load(
     apply_overrides(&mut config, overrides);
     expand_paths(&mut config);
     rebase_paths(&mut config, path.as_deref());
-    let notes = validate(&config)?;
+    let mut notes = validate(&config)?;
+    if path.is_none() {
+        // Silence here reads as a token problem, because the defaults do not
+        // carry `token_source = "gh"` and the first thing to fail is the token.
+        let mut looked = vec!["./contribmap.toml".to_string()];
+        if let Some(default) = default_path() {
+            looked.push(default.display().to_string());
+        }
+        notes.insert(
+            0,
+            format!(
+                "no configuration file found; looked for {}, so built-in defaults are in use",
+                looked.join(" and ")
+            ),
+        );
+    }
 
     Ok(Loaded {
         config,
@@ -464,9 +479,14 @@ fn resolve_path(explicit: Option<&Path>) -> Option<PathBuf> {
     if local.is_file() {
         return Some(local);
     }
+    default_path().filter(|path| path.is_file())
+}
+
+/// Where a shared configuration lives when one is not beside the working
+/// directory.
+fn default_path() -> Option<PathBuf> {
     directories::ProjectDirs::from("", "", "contribmap")
         .map(|dirs| dirs.config_dir().join("contribmap.toml"))
-        .filter(|path| path.is_file())
 }
 
 /// Refuses a token wherever it was written.

@@ -55,15 +55,19 @@ There are three places the tool looks, in order:
 
 1. `--config <file>`, if given;
 2. `./contribmap.toml` in the current directory;
-3. the OS configuration directory — `%APPDATA%\contribmap\contribmap.toml` on
-   Windows, `~/.config/contribmap/contribmap.toml` on Linux and macOS.
+3. the OS configuration directory — `%APPDATA%\contribmap\config\contribmap.toml`
+   on Windows, `~/.config/contribmap/contribmap.toml` on Linux,
+   `~/Library/Application Support/contribmap/contribmap.toml` on macOS.
+
+   Run the tool with no configuration to have it print the exact path it looked
+   at.
 
 **Recommended:** copy this repository's `contribmap.toml` to the OS configuration
 directory. Every project then picks it up with no flags at all.
 
 ```bash
-mkdir -p "$APPDATA/contribmap"
-cp "/d/Web Dev Projects/28_contribmap/contribmap.toml" "$APPDATA/contribmap/"
+mkdir -p "$APPDATA/contribmap/config"
+cp "/d/Web Dev Projects/28_contribmap/contribmap.toml" "$APPDATA/contribmap/config/"
 ```
 
 Or keep it where it is and pass it each time:
@@ -183,7 +187,8 @@ the annotation explaining *why* a date is full belongs to whoever knows.
 |---|---|
 | `contribmap: command not found` | not installed, or `~/.cargo/bin` not on `PATH` |
 | `` `gh auth token` could not be run `` | `gh` not on this shell's `PATH`; open a new terminal or export it |
-| `no GitHub token` | neither `CONTRIBMAP_GITHUB_TOKEN` nor `token_source = "gh"` |
+| `no GitHub token` from another directory | no configuration was found, so the defaults apply and they do not read `gh`. The `note:` line above the error names the paths searched — put the shared configuration there |
+| `no GitHub token` in this repository | neither `CONTRIBMAP_GITHUB_TOKEN` nor `token_source = "gh"` |
 | `cannot find plans/...` | configuration is older than the rebasing fix; use an absolute path or update |
 | first `plan` takes ~30 s | the scan covers every configured root; later runs use the cache until a branch moves |
 | `plan` reports nothing owed | `--source local` has no calendar, so nothing can be compared; it says `unknown` rather than guessing |
