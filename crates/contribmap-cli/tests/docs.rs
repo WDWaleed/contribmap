@@ -207,3 +207,104 @@ network requests at all. The token is never stored or logged by the tool.";
         "README.md no longer carries D27's privacy statement word for word"
     );
 }
+
+/// Every relative link and image in the book resolves to a file.
+///
+/// Walks `docs/site/src/**/*.md`, takes every Markdown link target that is not
+/// a URL and not a bare fragment, strips the `#fragment`, and asserts the target
+/// exists relative to the page. A link to a directory must resolve to its
+/// `index.md` or `README.md`. Fenced code blocks are skipped: a link inside an
+/// example is text, not a link.
+#[test]
+fn every_relative_link_in_the_book_resolves() {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("read docs/site/src") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().and_then(|extension| extension.to_str()) == Some("md") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Link targets in one page, skipping fenced code blocks.
+    fn targets(text: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut in_block = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("```") {
+                in_block = !in_block;
+                continue;
+            }
+            if in_block {
+                continue;
+            }
+            let mut rest = line;
+            while let Some(at) = rest.find("](") {
+                let after = &rest[at + 2..];
+                let Some(end) = after.find(')') else {
+                    break;
+                };
+                // A title after whitespace is not part of the path.
+                let target = after[..end]
+                    .trim()
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .to_owned();
+                found.push(target);
+                rest = &after[end + 1..];
+            }
+        }
+        found
+    }
+
+    let src = root().join("docs").join("site").join("src");
+    let mut pages = Vec::new();
+    walk(&src, &mut pages);
+    assert!(
+        pages.len() > 30,
+        "expected the book's pages under docs/site/src, found {}",
+        pages.len()
+    );
+
+    let mut broken = Vec::new();
+    for page in &pages {
+        let text = std::fs::read_to_string(page)
+            .unwrap_or_else(|error| panic!("read {}: {error}", page.display()));
+        for target in targets(&text) {
+            if target.is_empty()
+                || target.starts_with('#')
+                || target.starts_with("http://")
+                || target.starts_with("https://")
+                || target.starts_with("mailto:")
+            {
+                continue;
+            }
+            let path_part = target.split('#').next().unwrap_or("");
+            if path_part.is_empty() {
+                continue;
+            }
+            let base = page.parent().expect("a page has a directory");
+            let resolved = base.join(path_part);
+            let ok = if resolved.is_dir() {
+                resolved.join("index.md").exists() || resolved.join("README.md").exists()
+            } else {
+                resolved.exists()
+            };
+            if !ok {
+                broken.push(format!(
+                    "{}: {}",
+                    page.strip_prefix(&src).unwrap_or(page).display(),
+                    target
+                ));
+            }
+        }
+    }
+    assert!(
+        broken.is_empty(),
+        "relative links in the book that do not resolve:\n{}",
+        broken.join("\n")
+    );
+}

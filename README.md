@@ -1,5 +1,7 @@
 # contribmap
 
+[![Documentation](https://img.shields.io/badge/docs-wdwaleed.github.io%2Fcontribmap-4c8dff)](https://wdwaleed.github.io/contribmap/)
+
 `contribmap` compares two views of your GitHub contribution graph and tells you
 whether a planned commit-art schedule is landing.
 
@@ -66,6 +68,7 @@ when the plan is not being met, and `serve` opens the local web interface.
 
 The user documentation is a book in [`docs/site/`](docs/site/) built with
 mdBook; its pages are plain Markdown under [`docs/site/src/`](docs/site/src/).
+It is published at <https://wdwaleed.github.io/contribmap/>.
 
 - [`docs/site/src/reference/cli.md`](docs/site/src/reference/cli.md) — every
   command, flag and value, generated from the binary; exit codes and
