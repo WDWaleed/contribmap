@@ -1,0 +1,24 @@
+# The contribmap documentation book (mdBook 0.5.x — the version is pinned in
+# .github/workflows/ci.yml and docs.yml).
+#
+# Source lives in docs/site/src; the built site goes to docs/site/book, which is
+# gitignored. The site is published to GitHub Pages from an Actions artifact —
+# never from a gh-pages branch, so a deploy creates no commit and no
+# contribution (see docs/docs_site/docs_site_implementation.md §4).
+
+[book]
+title = "contribmap"
+description = "Check a commit-art plan against the GitHub contribution graph"
+src = "src"
+language = "en"
+
+[build]
+build-dir = "book"
+
+[output.html]
+site-url = "/contribmap/"
+git-repository-url = "https://github.com/WDWaleed/contribmap"
+edit-url-template = "https://github.com/WDWaleed/contribmap/edit/main/docs/site/{path}"
+default-theme = "coal"
+preferred-dark-theme = "coal"
+additional-css = ["theme/contribmap.css"]
