@@ -10,6 +10,7 @@
 //! so tests can drive it in-process without a socket.
 
 pub mod api;
+pub mod assets;
 pub mod error;
 pub mod security;
 pub mod state;
@@ -60,6 +61,7 @@ pub enum Error {
 pub fn app(state: Shared) -> Router {
     Router::new()
         .nest("/api", api::routes())
+        .fallback(assets::serve)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             security::guard,

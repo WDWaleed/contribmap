@@ -242,3 +242,41 @@ async fn the_token_appears_in_no_response() {
         );
     }
 }
+
+#[tokio::test]
+async fn assets_need_no_token() {
+    // The page that reads the token out of the fragment cannot present one.
+    let response = send(
+        router(),
+        Request::builder()
+            .uri("/")
+            .header("host", format!("127.0.0.1:{PORT}"))
+            .body(Body::empty())
+            .expect("a request"),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn assets_carry_the_content_security_policy_and_nosniff() {
+    let response = send(
+        router(),
+        Request::builder()
+            .uri("/")
+            .header("host", format!("127.0.0.1:{PORT}"))
+            .body(Body::empty())
+            .expect("a request"),
+    )
+    .await;
+
+    assert_eq!(
+        response.headers().get("content-security-policy").unwrap(),
+        "default-src 'self'"
+    );
+    assert_eq!(
+        response.headers().get("x-content-type-options").unwrap(),
+        "nosniff"
+    );
+}
