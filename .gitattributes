@@ -17,6 +17,11 @@
 *.js text eol=lf
 *.mjs text eol=lf
 
+# Generated reference artifacts are compared byte for byte with what the binary
+# prints (tests/reference.rs), so they must check out LF on every platform too.
+docs/contribmap.1 text eol=lf
+completions/* text eol=lf
+
 tests/golden/** text eol=lf
 tests/fixtures/** text eol=lf
 
