@@ -19,6 +19,7 @@ pub mod local;
 pub mod model;
 pub mod plan;
 pub mod process;
+pub mod project;
 
 /// Hooks that exist only in test builds.
 ///

@@ -225,6 +225,25 @@ impl ActiveDayQuartiles {
     }
 }
 
+impl ActiveDayQuartiles {
+    /// The four variants that differ only in how a tie and a percentile are
+    /// resolved, for deciding whether a projected level is ambiguous.
+    #[must_use]
+    pub fn variants(&self) -> Vec<Self> {
+        let mut variants = Vec::with_capacity(4);
+        for cut_method in [CutMethod::NearestRank, CutMethod::Linear] {
+            for ties in [Ties::Lower, Ties::Upper] {
+                variants.push(ActiveDayQuartiles {
+                    cut_method,
+                    ties,
+                    ..*self
+                });
+            }
+        }
+        variants
+    }
+}
+
 impl LevelModel for ActiveDayQuartiles {
     fn name(&self) -> String {
         format!(
