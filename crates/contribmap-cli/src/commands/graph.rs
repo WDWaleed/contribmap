@@ -72,7 +72,7 @@ pub fn run(
 
     print!("{}", run.show(&out));
     if colour {
-        println!("{}", legend(mode));
+        println!("{}", legend(&run, mode));
     } else {
         println!("{}", legend_text(mode));
     }
@@ -292,6 +292,12 @@ fn paint(run: &Run, level: u8, block: &str) -> String {
         3 => &palette.l3,
         _ => &palette.l4,
     };
+    paint_hex(hex, block)
+}
+
+/// Paints one block in a `#rrggbb` colour, leaving it plain when it does not
+/// parse.
+fn paint_hex(hex: &str, block: &str) -> String {
     match parse_hex(hex) {
         Some((red, green, blue)) => block.truecolor(red, green, blue).to_string(),
         None => block.to_string(),
@@ -310,16 +316,20 @@ fn parse_hex(text: &str) -> Option<(u8, u8, u8)> {
     ))
 }
 
-fn legend(mode: GraphMode) -> String {
-    format!(
-        "{} {} {} {} {} {}",
-        "less".dimmed(),
-        "█".truecolor(155, 233, 168),
-        "█".truecolor(64, 196, 99),
-        "█".truecolor(48, 161, 78),
-        "█".truecolor(33, 110, 57),
-        "more".dimmed()
-    ) + &legend_tail(mode)
+/// The legend, painted from the same palette the cells use (D12).
+///
+/// It used to carry GitHub's light-theme ramp as literals, so a graph drawn in a
+/// dark-theme palette was explained by swatches from a different one.
+fn legend(run: &Run, mode: GraphMode) -> String {
+    let mut out = "less".dimmed().to_string();
+    for level in 1..=4 {
+        out.push(' ');
+        out.push_str(&paint(run, level, "█"));
+    }
+    out.push(' ');
+    out.push_str(&"more".dimmed().to_string());
+    out.push_str(&legend_tail(mode));
+    out
 }
 
 fn legend_text(mode: GraphMode) -> String {
@@ -404,6 +414,18 @@ mod tests {
                 "row {row} has no cell at all"
             );
         }
+    }
+
+    #[test]
+    fn the_legend_is_painted_from_the_palette_it_is_given() {
+        // The dark-theme ramp: level 4 is bright, and the legend must say so
+        // rather than showing GitHub's light-theme green.
+        let painted = paint_hex("#56d364", "█");
+        assert!(
+            painted.contains("38;2;86;211;100"),
+            "expected a truecolor sequence for #56d364, got {painted:?}"
+        );
+        assert_ne!(painted, paint_hex("#216e39", "█"));
     }
 
     #[test]
