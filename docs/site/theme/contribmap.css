@@ -5,16 +5,78 @@
  * palette, the same accent, the same warn tone for quotes. No external
  * resource is loaded here — only CSS variables and local rules.
  *
- * mdBook 0.5 puts the active theme's name as a class on <html> (`.coal` is the
- * default and the preferred dark theme; `:root` is the light theme). The dark
- * tokens are applied to every dark theme so the theme menu cannot produce a
- * palette the app does not have.
+ * mdBook 0.5 puts the active theme's name as a class on <html> (`coal` is the
+ * default dark theme, `light` the light one) and adds `js` when scripts run.
+ * The selectors below match those classes directly — no bare `:root` rule,
+ * which would match every theme and override the others by source order:
+ *
+ *   html.light, html:not(.js)   the app's light tokens (Light, and the no-JS
+ *                               fallback mdBook itself uses)
+ *   html.coal                   the app's dark tokens (the default)
+ *
+ * Ayu, Navy and Rust keep mdBook's own palettes, so every entry in the theme
+ * menu visibly changes the page; Coal and Light are the app's.
  */
 
+/* ---- Light: the app's light tokens ------------------------------------ */
+html.light,
+html:not(.js) {
+    --bg: #ffffff;
+    --fg: #1f2328;
+
+    --sidebar-bg: #f6f8fa;
+    --sidebar-fg: #3b4450;
+    --sidebar-non-existant: #5c6875;
+    --sidebar-active: #0969da;
+    --sidebar-spacer: #d8dee6;
+    --sidebar-header-border-color: #d8dee6;
+
+    --scrollbar: #b9c3ce;
+
+    --icons: #5c6875;
+    --icons-hover: #1f2328;
+
+    --links: #0969da;
+
+    --inline-code-color: #1f2328;
+    --code-bg: #f6f8fa;
+
+    --theme-popup-bg: #ffffff;
+    --theme-popup-border: #d8dee6;
+    --theme-hover: #eef2f6;
+
+    --quote-bg: rgba(154, 103, 0, 0.08);
+    --quote-border: #9a6700;
+
+    --warning-border: #9a6700;
+
+    --table-border-color: #d8dee6;
+    --table-header-bg: #eef2f6;
+    --table-alternate-bg: #f6f8fa;
+
+    --searchbar-border-color: #d8dee6;
+    --searchbar-bg: #ffffff;
+    --searchbar-fg: #1f2328;
+    --searchbar-shadow-color: #0969da;
+    --searchresults-header-fg: #5c6875;
+    --searchresults-border-color: #d8dee6;
+    --searchresults-li-bg: #f6f8fa;
+    --search-mark-bg: rgba(9, 105, 218, 0.2);
+
+    --color-scheme: light;
+
+    --footnote-highlight: #0969da;
+    --overlay-bg: rgba(31, 35, 40, 0.4);
+
+    --blockquote-note-color: #0969da;
+    --blockquote-tip-color: #1a7f37;
+    --blockquote-important-color: #0969da;
+    --blockquote-warning-color: #9a6700;
+    --blockquote-caution-color: #cf222e;
+}
+
 /* ---- Dark (default): the app's dark tokens ---------------------------- */
-.coal,
-.navy,
-.ayu {
+html.coal {
     --bg: #0b0f14;
     --fg: #e9eef4;
 
@@ -69,63 +131,6 @@
     --blockquote-important-color: #4c8dff;
     --blockquote-warning-color: #d29922;
     --blockquote-caution-color: #f85149;
-}
-
-/* ---- Light: the app's light tokens ------------------------------------ */
-:root,
-.rust {
-    --bg: #ffffff;
-    --fg: #1f2328;
-
-    --sidebar-bg: #f6f8fa;
-    --sidebar-fg: #3b4450;
-    --sidebar-non-existant: #5c6875;
-    --sidebar-active: #0969da;
-    --sidebar-spacer: #d8dee6;
-    --sidebar-header-border-color: #d8dee6;
-
-    --scrollbar: #b9c3ce;
-
-    --icons: #5c6875;
-    --icons-hover: #1f2328;
-
-    --links: #0969da;
-
-    --inline-code-color: #1f2328;
-    --code-bg: #f6f8fa;
-
-    --theme-popup-bg: #ffffff;
-    --theme-popup-border: #d8dee6;
-    --theme-hover: #eef2f6;
-
-    --quote-bg: rgba(154, 103, 0, 0.08);
-    --quote-border: #9a6700;
-
-    --warning-border: #9a6700;
-
-    --table-border-color: #d8dee6;
-    --table-header-bg: #eef2f6;
-    --table-alternate-bg: #f6f8fa;
-
-    --searchbar-border-color: #d8dee6;
-    --searchbar-bg: #ffffff;
-    --searchbar-fg: #1f2328;
-    --searchbar-shadow-color: #0969da;
-    --searchresults-header-fg: #5c6875;
-    --searchresults-border-color: #d8dee6;
-    --searchresults-li-bg: #f6f8fa;
-    --search-mark-bg: rgba(9, 105, 218, 0.2);
-
-    --color-scheme: light;
-
-    --footnote-highlight: #0969da;
-    --overlay-bg: rgba(31, 35, 40, 0.4);
-
-    --blockquote-note-color: #0969da;
-    --blockquote-tip-color: #1a7f37;
-    --blockquote-important-color: #0969da;
-    --blockquote-warning-color: #9a6700;
-    --blockquote-caution-color: #cf222e;
 }
 
 /* ---- Code blocks ------------------------------------------------------ */
