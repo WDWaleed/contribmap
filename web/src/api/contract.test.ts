@@ -21,6 +21,7 @@ import { describe, expect, it } from 'vitest'
 import { SCHEMA_VERSION, SchemaVersionError, assertKeys, assertSchemaVersion } from './contract'
 import type {
     BreakdownWindow,
+    DayByType,
     DayDetail,
     LocalCommit,
     LocalRepo,
@@ -28,6 +29,8 @@ import type {
     RepoContribution,
     RepoDay,
     SummaryReport,
+    TypeCount,
+    TypeItem,
     WarningReport,
     YearReport,
 } from './types'
@@ -232,6 +235,7 @@ const WARNING_LIST_IS_KNOWN: Exclude<WarningKey, keyof WarningReport> extends ne
     : never = true
 
 const WINDOW_KEYS = ['from', 'to', 'completeness', 'audit'] as const
+
 const AUDIT_KEYS = [
     'aggregate_commits',
     'aggregate_repos',
@@ -264,6 +268,45 @@ const AUDIT_LIST_IS_COMPLETE: Exclude<keyof BreakdownWindow['audit'], AuditKey> 
 const AUDIT_LIST_IS_KNOWN: Exclude<AuditKey, keyof BreakdownWindow['audit']> extends never
     ? true
     : never = true
+
+// --- the type breakdown ----------------------------------------------------
+
+/**
+ * The per-type itemisation the drawer prints (M7.3).
+ *
+ * Pinned in full because the drawer reads every field: a `count` that became a
+ * `Stat` would render as `undefined`, and a `completeness` the page did not know
+ * would silently read as complete — which is the one mistake the model exists to
+ * prevent.
+ */
+const TYPE_COUNT_KEYS = ['kind', 'label', 'count', 'completeness'] as const
+const TYPE_ITEM_KEYS = ['kind', 'repo', 'title', 'url'] as const
+const BY_TYPE_KEYS = ['counts', 'unattributed', 'items'] as const
+/** `unattributed` is absent — never zero — when no honest number exists. */
+const BY_TYPE_REQUIRED = ['counts', 'items'] as const
+
+type TypeCountKey = (typeof TYPE_COUNT_KEYS)[number]
+const TYPE_COUNT_LIST_IS_COMPLETE: Exclude<keyof TypeCount, TypeCountKey> extends never
+    ? true
+    : never = true
+const TYPE_COUNT_LIST_IS_KNOWN: Exclude<TypeCountKey, keyof TypeCount> extends never
+    ? true
+    : never = true
+
+type TypeItemKey = (typeof TYPE_ITEM_KEYS)[number]
+const TYPE_ITEM_LIST_IS_COMPLETE: Exclude<keyof TypeItem, TypeItemKey> extends never
+    ? true
+    : never = true
+const TYPE_ITEM_LIST_IS_KNOWN: Exclude<TypeItemKey, keyof TypeItem> extends never
+    ? true
+    : never = true
+
+type ByTypeKey = (typeof BY_TYPE_KEYS)[number]
+const BY_TYPE_LIST_IS_COMPLETE: Exclude<keyof DayByType, ByTypeKey> extends never
+    ? true
+    : never = true
+const BY_TYPE_LIST_IS_KNOWN: Exclude<ByTypeKey, keyof DayByType> extends never ? true : never =
+    true
 
 // --- the tests -------------------------------------------------------------
 
@@ -400,6 +443,7 @@ describe('the day detail', () => {
                 'api_commits',
                 'not_itemised',
                 'repos_api',
+                'by_type',
                 'local',
                 'projected',
                 'reconciliation',
@@ -414,6 +458,37 @@ describe('the day detail', () => {
                 'reconciliation',
             ],
         )
+    })
+
+    it('carries the type breakdown the drawer prints', () => {
+        const detail = golden('day_detail_by_type.json') as DayDetail
+        const byType = detail.by_type
+        expect(byType, 'the type-rich golden must carry by_type').toBeDefined()
+        if (byType === undefined) {
+            return
+        }
+
+        assertKeys('day_detail_by_type.json by_type', byType, BY_TYPE_KEYS, BY_TYPE_REQUIRED)
+        expect(byType.counts.length, 'one row per contribution type').toBe(4)
+        for (const row of byType.counts) {
+            assertKeys(`day_detail_by_type.json type ${row.kind}`, row, TYPE_COUNT_KEYS)
+            expect(typeof row.count).toBe('number')
+            expect(typeof row.completeness).toBe('string')
+        }
+
+        expect(byType.items.length).toBeGreaterThan(0)
+        for (const item of byType.items) {
+            assertKeys(`day_detail_by_type.json item ${item.url}`, item, TYPE_ITEM_KEYS)
+            // The drawer links only http(s), so anything else would be shown as
+            // plain text — worth knowing if it ever happens.
+            expect(item.url).toMatch(/^https:\/\//)
+        }
+
+        // A remainder is a number or absent, never null: the drawer distinguishes
+        // "nothing left over" from "cannot say", and null would erase that.
+        if ('unattributed' in byType) {
+            expect(typeof byType.unattributed).toBe('number')
+        }
     })
 
     it('carries commits this build can read', () => {
@@ -526,5 +601,8 @@ describe('the contract itself', () => {
         expect([WARNING_LIST_IS_COMPLETE, WARNING_LIST_IS_KNOWN]).toEqual([true, true])
         expect([WINDOW_LIST_IS_COMPLETE, WINDOW_LIST_IS_KNOWN]).toEqual([true, true])
         expect([AUDIT_LIST_IS_COMPLETE, AUDIT_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([TYPE_COUNT_LIST_IS_COMPLETE, TYPE_COUNT_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([TYPE_ITEM_LIST_IS_COMPLETE, TYPE_ITEM_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([BY_TYPE_LIST_IS_COMPLETE, BY_TYPE_LIST_IS_KNOWN]).toEqual([true, true])
     })
 })

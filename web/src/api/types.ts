@@ -239,6 +239,8 @@ export interface DayDetail {
     api_commits?: number
     not_itemised?: number
     repos_api: { repo: string; commit_count: number }[]
+    /** What the day's non-commit contributions were made of (M7.3). */
+    by_type?: DayByType
     local: {
         last_commit?: { repo: string; authored_at: string; sha: string }
         repos: LocalRepo[]
@@ -248,6 +250,35 @@ export interface DayDetail {
         repos: RepoDay[]
         day_class: string
     }
+}
+
+/**
+ * The per-type itemisation of one day.
+ *
+ * `count` is a floor whenever `completeness` is not `complete`, so the drawer
+ * prints the state beside the number rather than presenting a floor as a total.
+ * `unattributed` is absent — never zero — when no honest number exists.
+ */
+export interface DayByType {
+    counts: TypeCount[]
+    unattributed?: number
+    items: TypeItem[]
+}
+
+/** One contribution type's count on a day. */
+export interface TypeCount {
+    kind: string
+    label: string
+    count: number
+    completeness: string
+}
+
+/** One itemised contribution. */
+export interface TypeItem {
+    kind: string
+    repo: string
+    title: string
+    url: string
 }
 
 /** The like-for-like comparison. */

@@ -30,12 +30,21 @@ pub fn run(
             year = run.year
         ))
     })?;
-    let detail = DayDetail::build(view, run.breakdown.as_ref(), &run.reconciliation);
+    let detail = DayDetail::build(
+        view,
+        run.breakdown.as_ref(),
+        run.types.as_ref(),
+        &run.reconciliation,
+    );
 
     if global.json {
+        // The itemisation puts issue and pull-request titles and urls in this
+        // document, so it goes through the redactor like every other --json
+        // path (M7.3).
+        let value = serde_json::to_value(&detail).unwrap_or_default();
         println!(
             "{}",
-            report::to_json(&detail).unwrap_or_else(|_| "{}".to_string())
+            report::to_json(&run.redacted_json(&value)).unwrap_or_else(|_| "{}".to_string())
         );
         return Ok(ExitCode::SUCCESS);
     }
@@ -59,6 +68,7 @@ pub fn run(
     if let Some(remainder) = detail.not_itemised {
         println!("not itemised {remainder}  (contributions no repository explains)");
     }
+    by_type(&run, &detail);
 
     if !detail.repos_api.is_empty() {
         println!();
@@ -173,4 +183,60 @@ pub fn run(
     }
 
     Ok(ExitCode::SUCCESS)
+}
+
+/// The day's non-commit contributions, by type (M7.3).
+///
+/// A type that is not complete prints its count as a floor with the state in
+/// brackets, because a floor read as a total is exactly the mistake the
+/// completeness model exists to prevent. The remainder prints only when the
+/// itemisation can speak for the whole day; otherwise it says it cannot, rather
+/// than printing a number that looks like one.
+fn by_type(run: &context::Run, detail: &DayDetail) {
+    let Some(by_type) = &detail.by_type else {
+        return;
+    };
+
+    println!();
+    let mut summary = Vec::new();
+    for row in &by_type.counts {
+        let note = if row.completeness == "complete" {
+            String::new()
+        } else {
+            format!(" [{}]", row.completeness)
+        };
+        summary.push(format!("{} {}{note}", row.label, row.count));
+    }
+    println!("by type      {}", summary.join(" · "));
+
+    if detail.not_itemised.is_some() {
+        match by_type.unattributed {
+            Some(unattributed) => println!(
+                "             unattributed {unattributed}  (contributions no type explains)"
+            ),
+            None => println!(
+                "             unattributed unknown  (a type is incomplete, or the itemisation over-counts)"
+            ),
+        }
+    }
+
+    if !by_type.items.is_empty() {
+        println!();
+        let mut table = Table::new();
+        table.load_style(UTF8_FULL);
+        table.set_header(vec!["Type", "Repository", "Title"]);
+        for item in &by_type.items {
+            let label = by_type
+                .counts
+                .iter()
+                .find(|row| row.kind == item.kind)
+                .map_or(item.kind, |row| row.label);
+            table.add_row(vec![
+                label.to_string(),
+                run.show(&item.repo),
+                run.show(&item.title),
+            ]);
+        }
+        println!("{table}");
+    }
 }

@@ -82,7 +82,89 @@ pub fn run(
         rows.len()
     );
 
+    all_types(&run);
+
     Ok(ExitCode::SUCCESS)
+}
+
+/// Contributions per repository across every type, not just commits (M7.3).
+///
+/// Deliberately a second table rather than extra columns: the first one is
+/// commit-only by construction (D14) and mixing the layers would let a reader
+/// add a review to a commit total. This table is itemised-only, so its numbers
+/// are floors wherever a type could not be read in full, and the header line
+/// says which types those are.
+fn all_types(run: &context::Run) {
+    use std::collections::BTreeMap;
+
+    use contribmap_core::github::repos::BreakdownCompleteness;
+    use contribmap_core::github::ContributionType;
+
+    let Some(types) = run.types.as_ref() else {
+        return;
+    };
+    if types.contributions.is_empty() {
+        return;
+    }
+
+    let mut by_repo: BTreeMap<&str, [u32; 4]> = BTreeMap::new();
+    for item in &types.contributions {
+        let slot = item.kind.slot();
+        let counts = by_repo.entry(item.repo.as_str()).or_insert([0_u32; 4]);
+        counts[slot] = counts[slot].saturating_add(1);
+    }
+
+    let mut rows: Vec<(&str, [u32; 4], u32)> = by_repo
+        .into_iter()
+        .map(|(repo, counts)| (repo, counts, counts.iter().copied().sum()))
+        .collect();
+    rows.sort_by(|left, right| right.2.cmp(&left.2).then_with(|| left.0.cmp(right.0)));
+
+    let states = ContributionType::ALL
+        .iter()
+        .map(|kind| {
+            let state = types.completeness(*kind);
+            if state == BreakdownCompleteness::Complete {
+                kind.label().to_string()
+            } else {
+                format!("{} [{}]", kind.label(), state.as_str())
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" · ");
+
+    println!();
+    println!("all contribution types by repository · itemised only · {states}");
+    println!();
+
+    let mut table = Table::new();
+    table.load_style(UTF8_FULL);
+    table.set_header(vec![
+        "Repository",
+        "Issues",
+        "Pull requests",
+        "Reviews",
+        "Repositories",
+        "All types",
+    ]);
+    for (repo, counts, total) in &rows {
+        table.add_row(vec![
+            run.show(repo),
+            counts[0].to_string(),
+            counts[1].to_string(),
+            counts[2].to_string(),
+            counts[3].to_string(),
+            total.to_string(),
+        ]);
+    }
+    println!("{table}");
+
+    let total: u32 = rows.iter().map(|row| row.2).sum();
+    println!();
+    println!(
+        "total {total} itemised contributions across {} repositories",
+        rows.len()
+    );
 }
 
 fn bar(row: &RepoContribution, max: u32) -> String {

@@ -42,6 +42,27 @@ pub fn run(
                 "estimate": true,
             },
             "summary": report.summary,
+            "contribution_types": run.types.as_ref().map(|types| {
+                let mut rows: Vec<serde_json::Value> =
+                    contribmap_core::github::ContributionType::ALL
+                        .iter()
+                        .map(|kind| {
+                            json!({
+                                "kind": kind.key(),
+                                "label": kind.label(),
+                                "count": types.itemised_total(*kind),
+                                "completeness": types.completeness(*kind).as_str(),
+                            })
+                        })
+                        .collect();
+                rows.push(json!({
+                    "kind": "all_types",
+                    "label": "all types",
+                    "count": types.itemised_total_all(),
+                    "completeness": if types.is_complete() { "complete" } else { "floor" },
+                }));
+                rows
+            }),
             "warnings": report.warnings,
         });
         println!(
@@ -53,6 +74,7 @@ pub fn run(
 
     header(&run, colour);
     progress(&run, colour);
+    contribution_types(&run);
     warnings(&run, colour);
     next_steps(&run);
     footer(&run, colour);
@@ -162,6 +184,40 @@ fn progress(run: &Run, colour: bool) {
             .yellow()
         );
     }
+    println!();
+}
+
+/// The year's non-commit contributions, by type (M7.3).
+///
+/// `status` has no per-day rows to hang an "all types" column on, so the column
+/// is a row here: one line per type, then the total across all of them. That
+/// total is the sum of the per-type floors, so it is a floor too unless every
+/// type came back complete — which is why its completeness column says so.
+fn contribution_types(run: &Run) {
+    let Some(types) = run.types.as_ref() else {
+        return;
+    };
+
+    let mut table = Table::new();
+    table.load_style(UTF8_FULL);
+    table.set_header(vec!["Contribution type", "Itemised", "Completeness"]);
+    for kind in contribmap_core::github::ContributionType::ALL {
+        table.add_row(vec![
+            kind.label().to_string(),
+            types.itemised_total(kind).to_string(),
+            types.completeness(kind).as_str().to_string(),
+        ]);
+    }
+    table.add_row(vec![
+        "all types".to_string(),
+        types.itemised_total_all().to_string(),
+        if types.is_complete() {
+            "complete".to_string()
+        } else {
+            "floor".to_string()
+        },
+    ]);
+    println!("{table}");
     println!();
 }
 

@@ -26,6 +26,8 @@ function read<T>(name: string): T {
 
 const YEAR = read<YearReport>('year_report.json')
 const DETAIL = read<DayDetail>('day_detail.json')
+/** The same day, with a per-type itemisation (M7.3). */
+const TYPED = read<DayDetail>('day_detail_by_type.json')
 
 /** The golden day's line in the year report. */
 const ENTRY = YEAR.days.find((day) => day.date === '2027-01-03')
@@ -100,6 +102,132 @@ describe('the GitHub section', () => {
         expect(
             screen.getByText('GitHub has no figures for this day in this report.'),
         ).toBeInTheDocument()
+    })
+})
+
+describe('the type breakdown', () => {
+    function github(): HTMLElement {
+        return screen.getByRole('region', { name: 'GitHub (actual)' })
+    }
+
+    it('counts each type and prints its completeness beside the count', () => {
+        open({ detail: TYPED })
+        const scope = github()
+
+        expect(within(scope).getByText('issues opened')).toBeInTheDocument()
+        expect(within(scope).getByText('pull requests opened')).toBeInTheDocument()
+        expect(within(scope).getByText('pull request reviews')).toBeInTheDocument()
+        expect(within(scope).getByText('repositories created')).toBeInTheDocument()
+
+        // Three reviews on the day, and the type says it was read in full — the
+        // count and the state belong together, because a floor read as a total is
+        // the mistake the model exists to prevent.
+        const reviews = within(scope).getByRole('row', { name: /pull request reviews/ })
+        expect(within(reviews).getByText('3')).toBeInTheDocument()
+        expect(within(reviews).getByText('complete')).toBeInTheDocument()
+    })
+
+    it('names what no type explains, which is less than what no repository explains', () => {
+        open({ detail: TYPED })
+        const scope = github()
+
+        // 11 counted, 3 commits, 8 with no repository; 7 of those 8 itemised by
+        // type, so one contribution is left with no explanation at all.
+        expect(
+            within(scope).getByText(/contributions no repository explains/),
+        ).toHaveTextContent(/^8\s*contributions no repository explains/)
+        expect(within(scope).getByText(/contributions no type explains/)).toHaveTextContent(
+            /^1\s*contributions no type explains/,
+        )
+    })
+
+    it('links a contribution to its url', () => {
+        open({ detail: TYPED })
+        const scope = github()
+
+        const link = within(scope).getByRole('link', {
+            name: 'Flaky level model on tied days',
+        })
+        expect(link).toHaveAttribute(
+            'href',
+            'https://github.com/acme-secret-owner/secret-project-alpha/issues/12',
+        )
+        expect(link).toHaveAttribute('rel', 'noreferrer')
+        // The repository is beside the title, not in it: the title is the
+        // contribution, the repository is where it happened.
+        const row = link.closest('li')
+        expect(row).not.toBeNull()
+        expect(row).toHaveTextContent('acme-secret-owner/secret-project-alpha')
+    })
+
+    it('does not link a url it cannot trust', () => {
+        // The url is whatever GitHub returned. `javascript:` in an href is a
+        // script the drawer would run, so anything but http(s) is plain text.
+        open({
+            detail: {
+                ...TYPED,
+                by_type: {
+                    counts: [
+                        {
+                            kind: 'issues',
+                            label: 'issues opened',
+                            count: 1,
+                            completeness: 'complete',
+                        },
+                    ],
+                    items: [
+                        {
+                            kind: 'issues',
+                            repo: 'acme-secret-owner/secret-project-alpha',
+                            title: 'A title with an odd url',
+                            url: 'javascript:alert(1)',
+                        },
+                    ],
+                },
+            },
+        })
+
+        expect(screen.queryByRole('link', { name: 'A title with an odd url' })).toBeNull()
+        expect(screen.getByText('A title with an odd url')).toBeInTheDocument()
+    })
+
+    it('shows a floor with its state and refuses a remainder it cannot stand behind', () => {
+        open({
+            detail: {
+                ...TYPED,
+                by_type: {
+                    counts: [
+                        {
+                            kind: 'issues',
+                            label: 'issues opened',
+                            count: 2,
+                            completeness: 'complete',
+                        },
+                        {
+                            kind: 'pull_requests',
+                            label: 'pull requests opened',
+                            count: 1,
+                            completeness: 'truncated',
+                        },
+                    ],
+                    items: [],
+                },
+            },
+        })
+        const scope = github()
+
+        expect(within(scope).getByText('truncated')).toBeInTheDocument()
+        // `unattributed` is absent, so nothing is claimed about the remainder.
+        expect(within(scope).queryByText(/contributions no type explains/)).toBeNull()
+    })
+
+    it('is absent when the run has no itemisation', () => {
+        // A commit-only run: the field is absent rather than empty, and the
+        // drawer adds no section to say nothing.
+        open()
+
+        expect(screen.queryByText('issues opened')).toBeNull()
+        expect(screen.queryByText(/contributions no type explains/)).toBeNull()
     })
 })
 

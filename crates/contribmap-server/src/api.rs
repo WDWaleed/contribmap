@@ -351,7 +351,12 @@ async fn day(
         )));
     };
 
-    let detail = DayDetail::build(view, run.breakdown.as_ref(), &run.reconciliation);
+    let detail = DayDetail::build(
+        view,
+        run.breakdown.as_ref(),
+        run.types.as_ref(),
+        &run.reconciliation,
+    );
     document(&run, &detail)
 }
 

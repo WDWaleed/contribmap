@@ -59,6 +59,7 @@ async fn the_day_payload_is_the_day_detail() {
         let detail = contribmap_core::report::DayDetail::build(
             view,
             run.breakdown.as_ref(),
+            run.types.as_ref(),
             &run.reconciliation,
         );
         contribmap_core::report::to_json(&detail).expect("the document")

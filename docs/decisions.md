@@ -1122,3 +1122,47 @@ would be exactly the kind of unverified claim §0 rule 1 exists to prevent.
 Skipping would have cost nothing but the detail; it would have left the
 remainder a number and moved straight to M8. That was a real option and is
 recorded here so the choice is visible rather than implied by the code.
+
+### 2027-01-23 — A floor is printed as a floor, and `--redact` covers the titles
+
+Two decisions came out of M7.3, and the second one was a bug.
+
+**The floor.** `counts_on` refuses to answer unless every type in the window is
+complete, which is right for arithmetic and useless for display: a day whose
+reviews came back truncated would show nothing at all. So the day detail uses a
+second reader, `partial_counts_on`, which counts what was enumerated whatever the
+completeness — and every row carries its own `completeness` beside the count, in
+the CLI line, in the drawer's table, and in `day --json`. The rule is that a
+number from `partial_counts_on` is a **floor** and must never be printed without
+the state that says so. The remainder is different: `unattributed` still goes
+through `counts_on`, so it is absent — not zero — whenever a type is incomplete
+or the itemisation over-claims. "Nothing left over" and "cannot say" are
+different claims, and only one of them is ever true at a time.
+
+**The leak.** Adding titles and urls to `DayDetail` meant looking at how `day
+--json` was written, and it was not redacted at all: it printed the document
+straight from `to_json`, while every other `--json` path in the tool passes
+through `Run::redacted_json`. The itemisation made this worse — issue titles and
+urls are exactly what `--redact` exists to hide — but it did not create it. A
+`day --json --redact` run had been printing clone subjects, repository names and
+refs all along, and no test noticed because the redaction tests check the year
+report. The fix is one call, and the regression test asserts that a redacted run
+contains neither the title nor `owner/name` nor the issue path, and that it does
+contain a pseudonym. `Run::show` already covered the text output; only the JSON
+path was missed.
+
+**What the itemisation costs.** Every refresh now issues one more GraphQL query,
+and the type detail is fetched best-effort: if it fails, the run keeps its
+calendar and breakdown and reports no breakdown rather than failing outright.
+That is deliberate — the itemisation is a refinement of the remainder, not a
+precondition for the count — but it does mean a broken query fails *softly*, so
+the CLI has an end-to-end test against a fake server that asserts the rendered
+table, not just the parser.
+
+**Where "all types" went.** The plan asked for an "all contribution types"
+column in `status` and `text-days`. `text-days` has per-day rows and got the
+column. `status` does not — its table is a summary of text days — so the total is
+a row of its own in a small table of types, with the same completeness rule. The
+plan's word was "column"; the shape is a row because the command has nothing to
+put a column on, and that is recorded here rather than quietly reinterpreted.
+

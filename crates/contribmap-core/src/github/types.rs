@@ -108,7 +108,8 @@ impl ContributionType {
     }
 
     /// This type's slot in the per-window arrays.
-    const fn slot(self) -> usize {
+    #[must_use]
+    pub const fn slot(self) -> usize {
         match self {
             Self::Issue => 0,
             Self::PullRequest => 1,
@@ -236,11 +237,67 @@ impl TypeBreakdown {
         Some(counts)
     }
 
+    /// The itemised counts for a date, whatever the completeness.
+    ///
+    /// For display: each count is a **floor** when its type is not complete, and
+    /// `completeness` says which. Arithmetic must use [`Self::counts_on`]
+    /// instead, which refuses to answer unless every type is complete.
+    #[must_use]
+    pub fn partial_counts_on(&self, date: NaiveDate) -> Option<[u32; 4]> {
+        if !self
+            .windows
+            .iter()
+            .any(|window| window.from <= date && date <= window.to)
+        {
+            return None;
+        }
+        let mut counts = [0_u32; 4];
+        for contribution in self.contributions.iter().filter(|item| item.date == date) {
+            let slot = contribution.kind.slot();
+            counts[slot] = counts[slot].saturating_add(1);
+        }
+        Some(counts)
+    }
+
     /// The total the itemisation explains for a date.
     #[must_use]
     pub fn itemised_on(&self, date: NaiveDate) -> Option<u32> {
         self.counts_on(date)
             .map(|counts| counts.iter().copied().sum())
+    }
+
+    /// The itemised count for one type across every fetched window.
+    ///
+    /// A floor whenever [`Self::completeness`] for that type is not `Complete`;
+    /// callers that print it must print the state beside it (M7.3).
+    #[must_use]
+    pub fn itemised_total(&self, kind: ContributionType) -> u32 {
+        let count = self
+            .contributions
+            .iter()
+            .filter(|item| item.kind == kind)
+            .count();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
+
+    /// The itemised count across every type and window.
+    ///
+    /// The sum of the per-type floors, so it is itself a floor unless every type
+    /// is complete.
+    #[must_use]
+    pub fn itemised_total_all(&self) -> u32 {
+        ContributionType::ALL
+            .iter()
+            .map(|kind| self.itemised_total(*kind))
+            .fold(0, u32::saturating_add)
+    }
+
+    /// Whether every type answered for every fetched window.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        ContributionType::ALL
+            .iter()
+            .all(|kind| self.completeness(*kind) == BreakdownCompleteness::Complete)
     }
 
     /// What the itemisation leaves of `non_itemised` on a date.

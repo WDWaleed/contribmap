@@ -601,6 +601,9 @@ pub struct DayDetail {
     pub not_itemised: Option<u32>,
     /// The API's per-repository counts for the day.
     pub repos_api: Vec<RepoApiCommit>,
+    /// What the day's non-commit contributions were made of (M7.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_type: Option<DayByType>,
     /// The clones' contribution.
     pub local: DayDetailLocal,
     /// The expected count.
@@ -616,6 +619,49 @@ pub struct RepoApiCommit {
     pub repo: String,
     /// Commits GitHub attributes to it.
     pub commit_count: u32,
+}
+
+/// What a day's non-commit contributions were made of (M7.2, M7.3).
+///
+/// Every type carries its own completeness, so a partial type reads as partial
+/// rather than as a total that looks whole. `unattributed` is the part of the
+/// day's `not_itemised` that the itemisation does not explain, and it is absent
+/// — never zero — when a type is incomplete or the itemisation over-claims.
+#[derive(Debug, Clone, Serialize)]
+pub struct DayByType {
+    /// One entry per contribution type, in report order.
+    pub counts: Vec<TypeCountReport>,
+    /// What the itemisation does not explain of `not_itemised`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unattributed: Option<u32>,
+    /// The individual contributions, so the drawer can name them.
+    pub items: Vec<TypeItemReport>,
+}
+
+/// One type's count on a day.
+#[derive(Debug, Clone, Serialize)]
+pub struct TypeCountReport {
+    /// The stable identifier: `issues`, `pull_requests`, `reviews`, `repositories`.
+    pub kind: &'static str,
+    /// How the type reads in a sentence.
+    pub label: &'static str,
+    /// How many were itemised — a floor when `completeness` is not `complete`.
+    pub count: u32,
+    /// The D9 completeness for this type.
+    pub completeness: &'static str,
+}
+
+/// One itemised contribution.
+#[derive(Debug, Clone, Serialize)]
+pub struct TypeItemReport {
+    /// The stable identifier of its type.
+    pub kind: &'static str,
+    /// The repository it belongs to.
+    pub repo: String,
+    /// Its title.
+    pub title: String,
+    /// Its url.
+    pub url: String,
 }
 
 /// The local layer on one day.
@@ -689,6 +735,7 @@ impl DayDetail {
     pub fn build(
         view: &DayView,
         breakdown: Option<&CommitBreakdown>,
+        types: Option<&crate::github::types::TypeBreakdown>,
         reconciliation: &crate::reconcile::Reconciliation,
     ) -> Self {
         let mut repos_api: Vec<RepoApiCommit> = breakdown
@@ -739,6 +786,7 @@ impl DayDetail {
             api_commits: view.api_commits,
             not_itemised: view.not_itemised,
             repos_api,
+            by_type: types.map(|types| by_type_of(view, types)),
             local: DayDetailLocal {
                 last_commit: last_commit(view),
                 repos,
@@ -756,6 +804,54 @@ impl DayDetail {
                 repos: day_repos,
             },
         }
+    }
+}
+
+/// The per-type itemisation of one day (M7.3).
+///
+/// Counts come from `partial_counts_on`, so a type that is not complete still
+/// shows what was itemised — as a floor, which its `completeness` says out
+/// loud. The remainder comes from `unattributed`, which refuses to answer
+/// unless every type is complete and the arithmetic is allowed to mean
+/// something; an over-count yields no number rather than a negative one.
+fn by_type_of(view: &DayView, types: &crate::github::types::TypeBreakdown) -> DayByType {
+    use crate::github::types::{ContributionType, Unattributed};
+
+    let counts = types.partial_counts_on(view.date);
+    let rows = ContributionType::ALL
+        .iter()
+        .map(|kind| TypeCountReport {
+            kind: kind.key(),
+            label: kind.label(),
+            count: counts.map_or(0, |counts| counts[kind.slot()]),
+            completeness: types.completeness(*kind).as_str(),
+        })
+        .collect();
+
+    let unattributed = view
+        .not_itemised
+        .and_then(|non_itemised| types.unattributed(view.date, non_itemised))
+        .and_then(|outcome| match outcome {
+            Unattributed::Remainder { unattributed, .. } => Some(unattributed),
+            Unattributed::Exceeds { .. } => None,
+        });
+
+    let items = types
+        .contributions
+        .iter()
+        .filter(|item| item.date == view.date)
+        .map(|item| TypeItemReport {
+            kind: item.kind.key(),
+            repo: item.repo.clone(),
+            title: item.title.clone(),
+            url: item.url.clone(),
+        })
+        .collect();
+
+    DayByType {
+        counts: rows,
+        unattributed,
+        items,
     }
 }
 
@@ -1643,7 +1739,18 @@ mod tests {
                 .days
                 .get(&date(2027, 1, 3))
                 .expect("the third of January");
-            DayDetail::build(view, Some(&self.breakdown), &reconciliation)
+            DayDetail::build(view, Some(&self.breakdown), None, &reconciliation)
+        }
+
+        /// The same day, with a per-type itemisation (M7.3).
+        fn day_with_types(&self, types: &crate::github::types::TypeBreakdown) -> DayDetail {
+            let reconciliation = crate::reconcile::reconcile(&self.views, today());
+            let view = self
+                .views
+                .days
+                .get(&date(2027, 1, 3))
+                .expect("the third of January");
+            DayDetail::build(view, Some(&self.breakdown), Some(types), &reconciliation)
         }
 
         fn reconciliation(&self) -> Reconciliation {
@@ -1656,6 +1763,98 @@ mod tests {
             .join("tests")
             .join("golden")
             .join(name)
+    }
+
+    /// A type-rich itemisation for the third of January (M7.3).
+    ///
+    /// Two issues, a pull request, three reviews and a created repository on the
+    /// day — seven against a `not_itemised` of eight, so the remainder is one —
+    /// plus a pull request on another day, which the day's own detail must not
+    /// pick up.
+    fn types_fixture() -> crate::github::types::TypeBreakdown {
+        use crate::github::repos::BreakdownCompleteness;
+        use crate::github::types::{ContributionType, TypeBreakdown, TypeContribution, TypeWindow};
+
+        let alpha = "acme-secret-owner/secret-project-alpha";
+        let contribution =
+            |date: NaiveDate, kind, repo: &str, title: &str, url: &str| TypeContribution {
+                date,
+                kind,
+                repo: repo.to_string(),
+                title: title.to_string(),
+                url: url.to_string(),
+            };
+        TypeBreakdown {
+            contributions: vec![
+                contribution(
+                    date(2027, 1, 3),
+                    ContributionType::Issue,
+                    alpha,
+                    "Flaky level model on tied days",
+                    "https://github.com/acme-secret-owner/secret-project-alpha/issues/12",
+                ),
+                contribution(
+                    date(2027, 1, 3),
+                    ContributionType::Issue,
+                    alpha,
+                    "Document the noon-UTC rule",
+                    "https://github.com/acme-secret-owner/secret-project-alpha/issues/13",
+                ),
+                contribution(
+                    date(2027, 1, 3),
+                    ContributionType::PullRequest,
+                    alpha,
+                    "Optional per-type detail",
+                    "https://github.com/acme-secret-owner/secret-project-alpha/pull/14",
+                ),
+                contribution(
+                    date(2027, 1, 3),
+                    ContributionType::Review,
+                    alpha,
+                    "Review of #14",
+                    "https://github.com/acme-secret-owner/secret-project-alpha/pull/14#pullrequestreview-1",
+                ),
+                contribution(
+                    date(2027, 1, 3),
+                    ContributionType::Review,
+                    alpha,
+                    "Review of #14",
+                    "https://github.com/acme-secret-owner/secret-project-alpha/pull/14#pullrequestreview-2",
+                ),
+                contribution(
+                    date(2027, 1, 3),
+                    ContributionType::Review,
+                    alpha,
+                    "Review of #13",
+                    "https://github.com/acme-secret-owner/secret-project-alpha/pull/13#pullrequestreview-3",
+                ),
+                contribution(
+                    date(2027, 1, 3),
+                    ContributionType::Repository,
+                    "acme-secret-owner/secret-project-beta",
+                    "secret-project-beta",
+                    "https://github.com/acme-secret-owner/secret-project-beta",
+                ),
+                contribution(
+                    date(2027, 1, 10),
+                    ContributionType::PullRequest,
+                    alpha,
+                    "Budget annotations",
+                    "https://github.com/acme-secret-owner/secret-project-alpha/pull/15",
+                ),
+            ],
+            windows: vec![TypeWindow {
+                from: date(2027, 1, 1),
+                to: date(2027, 1, 31),
+                totals: [2, 2, 3, 1],
+                enumerated: [2, 2, 3, 1],
+                completeness: [BreakdownCompleteness::Complete; 4],
+                restricted: 0,
+                has_restricted: false,
+                limits: Vec::new(),
+            }],
+            notes: Vec::new(),
+        }
     }
 
     /// Compares a document with its golden, writing the golden when asked.
@@ -1687,6 +1886,106 @@ mod tests {
         let fixture = fixture();
         let json = to_json(&fixture.day()).expect("json");
         assert_golden("day_detail.json", &json);
+    }
+
+    #[test]
+    fn the_day_detail_with_types_matches_its_golden() {
+        let fixture = fixture();
+        let json = to_json(&fixture.day_with_types(&types_fixture())).expect("json");
+        assert_golden("day_detail_by_type.json", &json);
+    }
+
+    #[test]
+    fn a_day_without_an_itemisation_omits_the_key() {
+        // The drawer reads the absence as "nothing to say", so the field must
+        // not appear at all rather than appear as null (M7.3).
+        let json = to_json(&fixture().day()).expect("json");
+        assert!(
+            !json.contains("by_type"),
+            "a commit-only run must not carry an empty type breakdown"
+        );
+    }
+
+    #[test]
+    fn the_itemisation_counts_each_type_and_leaves_the_rest_unattributed() {
+        let fixture = fixture();
+        let detail = fixture.day_with_types(&types_fixture());
+        let by_type = detail.by_type.as_ref().expect("a type breakdown");
+
+        let counts: Vec<u32> = by_type.counts.iter().map(|row| row.count).collect();
+        assert_eq!(
+            counts,
+            vec![2, 1, 3, 1],
+            "issues, pulls, reviews, repositories"
+        );
+        assert!(
+            by_type
+                .counts
+                .iter()
+                .all(|row| row.completeness == "complete"),
+            "every type was enumerated in full"
+        );
+
+        // Seven itemised against a `not_itemised` of eight.
+        assert_eq!(detail.not_itemised, Some(8));
+        assert_eq!(by_type.unattributed, Some(1));
+
+        // Only the day's own contributions, never the tenth's.
+        assert_eq!(by_type.items.len(), 7);
+        assert!(by_type.items.iter().all(|item| item.kind != "repository"
+            || item.repo == "acme-secret-owner/secret-project-beta"));
+        assert!(
+            by_type
+                .items
+                .iter()
+                .all(|item| !item.title.contains("Budget annotations")),
+            "a contribution from another day leaked into this one"
+        );
+    }
+
+    #[test]
+    fn an_incomplete_type_shows_a_floor_and_refuses_a_remainder() {
+        use crate::github::repos::BreakdownCompleteness;
+
+        let mut types = types_fixture();
+        types.windows[0].completeness[1] = BreakdownCompleteness::Truncated;
+        let detail = fixture().day_with_types(&types);
+        let by_type = detail.by_type.as_ref().expect("a type breakdown");
+
+        assert_eq!(by_type.counts[1].completeness, "truncated");
+        assert_eq!(by_type.counts[1].count, 1, "the floor is still shown");
+        assert_eq!(
+            by_type.unattributed, None,
+            "a truncated type cannot support a remainder"
+        );
+    }
+
+    #[test]
+    fn an_over_count_prints_no_remainder_rather_than_a_negative_one() {
+        use crate::github::types::{ContributionType, TypeContribution};
+
+        let mut types = types_fixture();
+        for _ in 0..20 {
+            types.contributions.push(TypeContribution {
+                date: date(2027, 1, 3),
+                kind: ContributionType::Review,
+                repo: "acme-secret-owner/secret-project-alpha".to_string(),
+                title: "Review of #14".to_string(),
+                url: "https://github.com/acme-secret-owner/secret-project-alpha/pull/14"
+                    .to_string(),
+            });
+        }
+        // The window still reports itself complete, so the remainder is refused
+        // by the arithmetic alone: 27 itemised against a `not_itemised` of 8 is
+        // an over-count, and the only honest answer is no answer.
+        let detail = fixture().day_with_types(&types);
+        let by_type = detail.by_type.as_ref().expect("a type breakdown");
+
+        assert_eq!(by_type.unattributed, None);
+        assert_eq!(
+            by_type.counts[2].count, 23,
+            "the itemised count is what it is"
+        );
     }
 
     #[test]
@@ -1832,7 +2131,7 @@ mod tests {
             .get(&date(2027, 1, 10))
             .expect("the tenth");
         let reconciliation = crate::reconcile::reconcile(&fixture.views, today());
-        let detail = DayDetail::build(view, Some(&fixture.breakdown), &reconciliation);
+        let detail = DayDetail::build(view, Some(&fixture.breakdown), None, &reconciliation);
 
         assert!(detail.local.last_commit.is_none());
         assert!(detail.repos_api.is_empty());

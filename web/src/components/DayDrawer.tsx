@@ -17,7 +17,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 
-import type { DayDetail, DayReport, LocalCommit, ModelReport, RepoDay } from '../api/types'
+import type {
+    DayByType,
+    DayDetail,
+    DayReport,
+    LocalCommit,
+    ModelReport,
+    RepoDay,
+    TypeItem,
+} from '../api/types'
 import {
     ELIGIBILITY_LABEL,
     STATE_LABEL,
@@ -236,9 +244,98 @@ function Actual({ detail }: { detail: DayDetail }) {
                             <Marker kind="uncertain" />
                         </p>
                     )}
+                    {detail.by_type === undefined ? null : <ByType byType={detail.by_type} />}
                 </>
             )}
         </Section>
+    )
+}
+
+/**
+ * What the day's non-commit contributions were, type by type (M7.3).
+ *
+ * Each count is printed with its own completeness, because a type that could
+ * not be read in full yields a floor and a floor read as a total is the mistake
+ * the model exists to prevent. The remainder appears only when the itemisation
+ * can speak for the whole day; when it cannot, the drawer says nothing rather
+ * than printing a zero that would mean something else.
+ */
+function ByType({ byType }: { byType: DayByType }) {
+    return (
+        <div className="mt-3">
+            <table className="w-full text-sm">
+                <thead>
+                    <tr className="text-left text-xs uppercase tracking-wide text-muted">
+                        <th scope="col" className="font-normal">
+                            type
+                        </th>
+                        <th scope="col" className="text-right font-normal">
+                            count
+                        </th>
+                        <th scope="col" className="text-right font-normal">
+                            completeness
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {byType.counts.map((row) => (
+                        <tr key={row.kind} className="border-t border-edge/60">
+                            <td className="py-1">{row.label}</td>
+                            <td className="py-1 text-right tabular-nums">{row.count}</td>
+                            <td
+                                className={`py-1 text-right text-xs ${
+                                    row.completeness === 'complete'
+                                        ? 'text-muted'
+                                        : 'text-amber-400'
+                                }`}
+                            >
+                                {row.completeness}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {byType.unattributed === undefined ? null : (
+                <p className="mt-1 flex items-center gap-2 text-xs text-muted">
+                    <span className="tabular-nums">{byType.unattributed}</span>
+                    contributions no type explains
+                    <Marker kind="uncertain" />
+                </p>
+            )}
+            {byType.items.length === 0 ? null : (
+                <ul className="mt-2 space-y-1">
+                    {byType.items.map((item) => (
+                        <li key={`${item.kind}-${item.url}`} className="text-xs break-words">
+                            <TypeItemTitle item={item} />
+                            <span className="text-muted"> · {item.repo}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    )
+}
+
+/**
+ * A contribution's title, linked when the server gave an http(s) url.
+ *
+ * The scheme is checked rather than trusted: the url is whatever GitHub
+ * returned, and `javascript:` in an `href` is a script the drawer would run.
+ */
+function TypeItemTitle({ item }: { item: TypeItem }) {
+    const linkable = item.url.startsWith('https://') || item.url.startsWith('http://')
+    if (!linkable) {
+        return <span>{item.title}</span>
+    }
+    return (
+        <a
+            href={item.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent hover:underline"
+        >
+            {item.title}
+        </a>
     )
 }
 

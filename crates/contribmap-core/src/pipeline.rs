@@ -26,6 +26,7 @@ use crate::github::auth::{self, Secret, Token};
 use crate::github::cache::{cached_query, ApiCache, CacheOptions, Key};
 use crate::github::client::VIEWER_QUERY;
 use crate::github::repos::{self, CommitBreakdown, RepoList};
+use crate::github::types::{self, TypeBreakdown};
 use crate::github::{calendar, Client, GithubError, TokenKind, Viewer};
 use crate::levels::{ActiveDayQuartiles, LevelModel, QuartersOfMax};
 use crate::local::cache::ScanCache;
@@ -93,6 +94,8 @@ pub struct Run {
     pub actual: Option<ActualCalendar>,
     /// The API's per-repository breakdown, when the source includes it.
     pub breakdown: Option<CommitBreakdown>,
+    /// The per-type itemisation, when the source includes it (M7.2).
+    pub types: Option<TypeBreakdown>,
     /// The repositories GitHub knows, when the source includes it.
     pub repos: Option<RepoList>,
     /// Who the calendar belongs to, when it was fetched.
@@ -131,6 +134,8 @@ pub struct Run {
 struct Layers {
     actual: Option<ActualCalendar>,
     breakdown: Option<CommitBreakdown>,
+    /// The per-type itemisation (M7.2).
+    types: Option<TypeBreakdown>,
     repos: Option<RepoList>,
     viewer: Option<Viewer>,
     fetched_at: Option<DateTime<Utc>>,
@@ -143,6 +148,7 @@ impl Layers {
         Self {
             actual: None,
             breakdown: None,
+            types: None,
             repos: None,
             viewer: None,
             fetched_at: None,
@@ -155,6 +161,7 @@ impl Layers {
         Self {
             actual: run.actual.clone(),
             breakdown: run.breakdown.clone(),
+            types: run.types.clone(),
             repos: run.repos.clone(),
             viewer: run.viewer.clone(),
             fetched_at: run.fetched_at,
@@ -227,11 +234,22 @@ fn fetch_github(config: &config::Config, year: i32, options: &Options) -> Result
     api_requests += 1;
     let (fetched, _freshness) = repos::breakdown_cached(&client, from, to, cache_options)?;
     api_requests += 1;
+    // The itemisation is best-effort: a failure here must not cost the run its
+    // calendar and breakdown, which are what the totals are made of. A run that
+    // cannot itemise says so and keeps the remainder unknown (M7.2).
+    let types = match types::fetch_cached(&client, from, to, cache_options) {
+        Ok((fetched, _freshness)) => {
+            api_requests += 1;
+            Some(fetched)
+        }
+        Err(_) => None,
+    };
     let repos = repos::list(&client)?;
 
     Ok(Layers {
         actual: Some(calendar),
         breakdown: Some(fetched),
+        types,
         repos: Some(repos),
         viewer: Some(identity),
         fetched_at,
@@ -330,6 +348,7 @@ impl Run {
         let Layers {
             actual,
             breakdown,
+            types,
             repos,
             viewer,
             fetched_at,
@@ -468,6 +487,7 @@ impl Run {
             budgets,
             actual,
             breakdown,
+            types,
             repos,
             viewer,
             scan: scan_result,
@@ -774,7 +794,30 @@ pub fn cache_root() -> Option<PathBuf> {
 /// The salt lives beside the caches so pseudonyms stay stable between runs and
 /// differ between machines; without one the run still redacts, just less stably.
 fn build_redactor(run: &Run) -> Redactor {
-    simple_redactor(run.inputs().identifiers())
+    let mut terms = run.inputs().identifiers();
+    terms.extend(type_identifiers(run.types.as_ref()));
+    simple_redactor(terms)
+}
+
+/// The titles, urls and repositories the itemisation would print (M7.3).
+///
+/// These are not part of the year report, so `Inputs::identifiers` cannot know
+/// them: a redacted run would otherwise print every issue title and url in the
+/// day drawer and in `day --json`.
+fn type_identifiers(types: Option<&TypeBreakdown>) -> Vec<String> {
+    let Some(types) = types else {
+        return Vec::new();
+    };
+    let mut terms: BTreeSet<String> = BTreeSet::new();
+    for item in &types.contributions {
+        terms.insert(item.repo.clone());
+        terms.insert(item.title.clone());
+        terms.insert(item.url.clone());
+        if let Some((owner, _)) = item.repo.split_once('/') {
+            terms.insert(owner.to_string());
+        }
+    }
+    terms.into_iter().collect()
 }
 
 /// A redactor carrying `terms`, with the install's salt.

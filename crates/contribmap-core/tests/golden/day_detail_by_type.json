@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "date": "2027-01-03",
+  "role": "text",
+  "actual": {
+    "count": 11,
+    "level": "THIRD_QUARTILE",
+    "color": "#40c463",
+    "provenance": "github"
+  },
+  "api_commits": 3,
+  "not_itemised": 8,
+  "repos_api": [
+    {
+      "repo": "acme-secret-owner/secret-project-alpha",
+      "commit_count": 3
+    }
+  ],
+  "by_type": {
+    "counts": [
+      {
+        "kind": "issues",
+        "label": "issues opened",
+        "count": 2,
+        "completeness": "complete"
+      },
+      {
+        "kind": "pull_requests",
+        "label": "pull requests opened",
+        "count": 1,
+        "completeness": "complete"
+      },
+      {
+        "kind": "reviews",
+        "label": "pull request reviews",
+        "count": 3,
+        "completeness": "complete"
+      },
+      {
+        "kind": "repositories",
+        "label": "repositories created",
+        "count": 1,
+        "completeness": "complete"
+      }
+    ],
+    "unattributed": 1,
+    "items": [
+      {
+        "kind": "issues",
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "title": "Flaky level model on tied days",
+        "url": "https://github.com/acme-secret-owner/secret-project-alpha/issues/12"
+      },
+      {
+        "kind": "issues",
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "title": "Document the noon-UTC rule",
+        "url": "https://github.com/acme-secret-owner/secret-project-alpha/issues/13"
+      },
+      {
+        "kind": "pull_requests",
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "title": "Optional per-type detail",
+        "url": "https://github.com/acme-secret-owner/secret-project-alpha/pull/14"
+      },
+      {
+        "kind": "reviews",
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "title": "Review of #14",
+        "url": "https://github.com/acme-secret-owner/secret-project-alpha/pull/14#pullrequestreview-1"
+      },
+      {
+        "kind": "reviews",
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "title": "Review of #14",
+        "url": "https://github.com/acme-secret-owner/secret-project-alpha/pull/14#pullrequestreview-2"
+      },
+      {
+        "kind": "reviews",
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "title": "Review of #13",
+        "url": "https://github.com/acme-secret-owner/secret-project-alpha/pull/13#pullrequestreview-3"
+      },
+      {
+        "kind": "repositories",
+        "repo": "acme-secret-owner/secret-project-beta",
+        "title": "secret-project-beta",
+        "url": "https://github.com/acme-secret-owner/secret-project-beta"
+      }
+    ]
+  },
+  "local": {
+    "last_commit": {
+      "repo": "alpha",
+      "authored_at": "2027-01-03T10:15:00+05:30",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "repos": [
+      {
+        "repo": "alpha",
+        "commits": [
+          {
+            "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "authored_at": "2027-01-03T10:15:00+05:30",
+            "subject": "fix secret-handshake regression",
+            "source_ref": "secret-feature-branch",
+            "state": "on_remote_default_branch",
+            "eligibility": "eligible",
+            "eligibility_reasons": [
+              "owner"
+            ],
+            "future": false,
+            "is_merge": false
+          }
+        ]
+      }
+    ]
+  },
+  "projected": {
+    "count": 11,
+    "level": 3,
+    "provenance": "projection",
+    "uncertain": 0,
+    "incomplete": false,
+    "commits_only": false
+  },
+  "reconciliation": {
+    "repos": [
+      {
+        "repo": "acme-secret-owner/secret-project-alpha",
+        "date": "2027-01-03",
+        "local_on_default": {
+          "value": 1,
+          "provenance": "local"
+        },
+        "api_commits": {
+          "value": 3,
+          "provenance": "github"
+        },
+        "raw_delta": {
+          "value": -2,
+          "provenance": "derived",
+          "from": [
+            "local",
+            "github"
+          ]
+        },
+        "comparable": true,
+        "blockers": [],
+        "scan": "complete",
+        "class": "api_higher",
+        "reason_hint": [
+          "clone_behind_or_history_rewritten"
+        ]
+      }
+    ],
+    "day_class": "api_higher"
+  }
+}
