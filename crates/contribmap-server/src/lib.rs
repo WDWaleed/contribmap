@@ -118,9 +118,12 @@ async fn serve_async(
         degraded,
     ));
 
-    println!("http://127.0.0.1:{}/#t={token}", address.port());
+    let url = page_url(address.port(), &token);
+    println!("{url}");
     if options.open {
-        open_browser(&format!("http://127.0.0.1:{}/", address.port()));
+        // The same string, not a second one: opening a bare URL sent the browser
+        // to a page with no token, which said so and looked like a broken server.
+        open_browser(&url);
     }
 
     match axum::serve(listener, app(state))
@@ -188,6 +191,17 @@ async fn shutdown() {
     }
 }
 
+/// The one URL this server ever hands out.
+///
+/// The token is a fragment, so it never reaches a request line, a server log or a
+/// `Referer` header (D18). Printing and opening share this string because they
+/// once did not: `--open` launched a browser at a bare `/`, which arrived with no
+/// token and said so.
+#[must_use]
+pub fn page_url(port: u16, token: &str) -> String {
+    format!("http://127.0.0.1:{port}/#t={token}")
+}
+
 /// Opens `url` in the default browser, best effort.
 fn open_browser(url: &str) {
     let result = if cfg!(target_os = "windows") {
@@ -202,5 +216,29 @@ fn open_browser(url: &str) {
     };
     if let Err(error) = result {
         eprintln!("note: could not open a browser ({error}); the URL above works");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_url;
+
+    #[test]
+    fn the_page_url_carries_the_token_in_the_fragment() {
+        // Regression: `--open` used to build its own URL without the fragment, so
+        // the browser arrived with no token and the page said so.
+        let url = page_url(43117, "abc123");
+        assert_eq!(url, "http://127.0.0.1:43117/#t=abc123");
+
+        let (_, fragment) = url.split_once('#').expect("a fragment");
+        assert_eq!(fragment, "t=abc123");
+        // A token in the path or the query would be sent on every request and
+        // recorded by anything that logs request lines (D18).
+        assert!(!url.contains('?'));
+    }
+
+    #[test]
+    fn the_page_url_stays_on_the_loopback_interface() {
+        assert!(page_url(1, "t").starts_with("http://127.0.0.1:"));
     }
 }
