@@ -23,6 +23,11 @@
 //! runtime's. It is reported so that a change which doubles the footprint is
 //! visible; it is not a promise about any other machine.
 
+// Test-only module: declared `#[cfg(test)] mod bench;` in lib.rs, and the
+// inner attribute says so to the source scanner too (it skips files that
+// carry it, the way it skips a `#[cfg(test)] mod` block).
+#![cfg(test)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 

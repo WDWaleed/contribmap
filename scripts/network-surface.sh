@@ -8,7 +8,7 @@
 #   3. No URL literal in non-test code names a host other than api.github.com,
 #      127.0.0.1 or localhost.
 #
-# "Non-test" means four things, each for a reason that holds:
+# "Non-test" means five things, each for a reason that holds:
 #   * files under a `tests/` directory are integration tests;
 #   * files under an `examples/` directory are Cargo examples: built only by
 #     `--example`, never linked into a released binary (the e2e fixture builder
@@ -16,6 +16,9 @@
 #   * a file is scanned only up to its `#[cfg(test)] mod`, because a test module
 #     is compiled out of the shipped binary — and only up to a *module*, so a
 #     `#[cfg(test)]` helper in the middle of a file does not hide what follows;
+#   * a file that carries `#![cfg(test)]` is a test-only module — declared as
+#     `#[cfg(test)] mod <name>;` in its parent, so compiled out of the shipped
+#     binary just the same (`bench.rs`, `github/edge_cases.rs`);
 #   * comment-only lines are skipped: a comment cannot open a socket.
 #
 # Every host on a line is checked, not just the first: an `Origin` check names
@@ -63,6 +66,10 @@ scan_hosts() {
                     armed = 0
                 }
                 /^[[:space:]]*#\[cfg\(test\)\][[:space:]]*$/ { armed = 1; next }
+                # A file that carries `#![cfg(test)]` is a test-only module:
+                # compiled out of the shipped binary the same way, so nothing
+                # in it can make a request from a release build.
+                /^[[:space:]]*#!\[cfg\(test\)\][[:space:]]*$/ { exit }
                 # A comment cannot make a request.
                 /^[[:space:]]*(\/\/|\/\*|\*)/ { next }
                 { print file ":" FNR ":" $0 }
@@ -108,6 +115,13 @@ if [ "${1:-}" = "--self-test" ]; then
     printf '#[cfg(test)]\nfn helper() {}\nconst BAD: &str = "https://example.com/steal";\n' \
         >"$root/test_helper.rs"
 
+    # A file that carries `#![cfg(test)]` is a test-only module (declared as
+    # `#[cfg(test)] mod name;` in its parent), compiled out of the shipped
+    # binary just like a `#[cfg(test)] mod` block. A doc comment may come
+    # before the inner attribute.
+    printf '//! A test-only module.\n\n#![cfg(test)]\n\nconst BAD: &str = "https://example.com/steal";\n' \
+        >"$root/test_only_file.rs"
+
     # Two allowed hosts on one line is still allowed. The `Origin` check names
     # both loopback spellings on one line, and reading only the first match made
     # the pair look like one unknown host.
@@ -151,12 +165,12 @@ if [ "${1:-}" = "--self-test" ]; then
             ;;
     esac
     case "$hits" in
-        *comment.rs* | *test_module.rs* | *tests/test_code.rs* | *two_allowed.rs* | *examples/fixture.rs*)
-            echo "self-test FAILED: a comment, test code, an example or a pair of allowed hosts was reported" >&2
+        *comment.rs* | *test_module.rs* | *test_only_file.rs* | *tests/test_code.rs* | *two_allowed.rs* | *examples/fixture.rs*)
+            echo "self-test FAILED: a comment, test code, a test-only file, an example or a pair of allowed hosts was reported" >&2
             exit 1
             ;;
     esac
-    echo "self-test passed: foreign hosts are caught (including one hidden on a shared line), comments, test code, examples and allowed pairs are not"
+    echo "self-test passed: foreign hosts are caught (including one hidden on a shared line), comments, test code, test-only files, examples and allowed pairs are not"
     exit 0
 fi
 

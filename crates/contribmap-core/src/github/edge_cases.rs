@@ -9,6 +9,11 @@
 //! The cases are grouped by what GitHub is doing: saying nothing, saying
 //! something new, saying less than it promised, or refusing.
 
+// Test-only module: declared `#[cfg(test)] mod edge_cases;` in github/mod.rs,
+// and the inner attribute says so to the source scanner too (it skips files
+// that carry it, the way it skips a `#[cfg(test)] mod` block).
+#![cfg(test)]
+
 use std::time::Duration;
 
 use chrono::{NaiveDate, TimeZone, Utc};
