@@ -299,5 +299,48 @@ mod tests {
 
             prop_assert_eq!(&commits[0].subject, &subject);
         }
+
+        /// The log comes from a subprocess, so its bytes are only as trustworthy
+        /// as `git` is. A panic here would be a crash on a malformed repository
+        /// rather than a report about one.
+        #[test]
+        fn arbitrary_bytes_are_an_answer_not_a_panic(bytes in prop::collection::vec(any::<u8>(), 0..4096)) {
+            let _ = parse(&bytes);
+        }
+
+        /// Every non-empty chunk is exactly one commit, or the parse stops and
+        /// says why. Nothing is silently dropped and nothing is counted twice.
+        #[test]
+        fn the_count_is_the_number_of_records(
+            count in 0usize..12,
+            subjects in prop::collection::vec("[\\p{L}\\p{N} ]{0,20}", 12),
+        ) {
+            let mut bytes = String::new();
+            for subject in subjects.iter().take(count) {
+                bytes.push_str(&record("abc", "", "n", "e", subject));
+                bytes.push('\0');
+            }
+
+            let commits = parse(bytes.as_bytes()).expect("well-formed records");
+
+            prop_assert_eq!(commits.len(), count);
+            for (commit, subject) in commits.iter().zip(subjects.iter()) {
+                prop_assert_eq!(&commit.subject, subject);
+            }
+        }
+
+        /// A record with any number of fields other than eight is an error that
+        /// names the commit, never a shifted read of the wrong field.
+        #[test]
+        fn a_wrong_field_count_is_an_error_that_names_the_sha(
+            sha in "[0-9a-f]{7,40}",
+            fields in prop::collection::vec("[a-z]{0,8}", 0..7),
+        ) {
+            let bytes = format!("{sha}\u{1f}{}\0", fields.join("\u{1f}"));
+
+            let error = parse(bytes.as_bytes()).expect_err("not eight fields");
+
+            prop_assert!(matches!(&error, ParseError::Fields { sha: named, .. } if named == &sha), "{error}");
+        }
     }
 }

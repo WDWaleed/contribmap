@@ -389,6 +389,26 @@ mod tests {
         Reply::Data(value)
     }
 
+    /// D21, proved rather than asserted.
+    ///
+    /// The test-only variable can point the client anywhere, and a build that
+    /// did not ask for `test-support` must not be redirectable at all. This test
+    /// exists only in such a build — the `cfg` is the point, not a convenience —
+    /// and it sets the variable to prove that setting it changes nothing.
+    #[cfg(not(feature = "test-support"))]
+    #[test]
+    fn a_release_build_cannot_be_pointed_at_another_host() {
+        std::env::set_var("CONTRIBMAP_TEST_GRAPHQL_URL", "http://127.0.0.1:1/graphql");
+
+        let client = Client::new(Secret::new(TOKEN), Duration::from_secs(1));
+
+        assert_eq!(
+            client.url, GRAPHQL_URL,
+            "a build without test-support must always talk to the real API"
+        );
+        std::env::remove_var("CONTRIBMAP_TEST_GRAPHQL_URL");
+    }
+
     #[test]
     fn a_viewer_is_parsed() {
         let server = FakeGitHub::start(vec![Reply::viewer("octocat")]).expect("server");

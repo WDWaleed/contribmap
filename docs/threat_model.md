@@ -1,14 +1,159 @@
-# Threat model — the local server
+# Threat model
 
-`contribmap serve` is a server on your own machine that reads private data: your
-contribution counts, repository names, commit subjects and, for private
+Two surfaces, two sets of questions.
+
+The **command line** runs as you, reads your clones and your token, and prints a
+report. Its threats are inputs it did not write: a repository that is not what it
+claims, a plan file that is malformed, a service that answers with something
+unexpected, and the token itself — which must not end up in a report, a log line,
+an error message or a cache entry.
+
+The **local server** is a server on your own machine that reads the same private
+data: contribution counts, repository names, commit subjects and, for private
 repositories, the fact that they exist at all. It is only ever bound to
 `127.0.0.1`, and the interesting question is not "can the internet reach it" —
 it cannot — but "can something already running on this machine reach it, and
 what does it get if it does".
 
-This document is the answer, and the list of things it deliberately does not
-answer. D18 is the rule; this is the reasoning behind it.
+This document is the answer for both, and the list of things it deliberately does
+not answer. D18 and D21 are the rules; this is the reasoning behind them.
+
+Part 1 is the command line (M8.3). Part 2 is the server.
+
+---
+
+# Part 1 — the command line
+
+## Inputs that are not trusted
+
+Every input is treated as data, never as instructions, and every one of them has
+a named failure rather than a panic or a guess.
+
+### The git log
+
+`git log -z` with a 0x1f field separator is parsed by
+`local/git/parse_log.rs`. It is read from a subprocess, so its bytes are only as
+trustworthy as `git` is.
+
+- The **subject is the last field** and `splitn` is used, so a separator that
+  found its way into a commit message lands inside the subject rather than
+  shifting every field after it. A commit message is the one field an attacker
+  (or an unlucky paste) controls completely.
+- Text that is not UTF-8 is **replaced, not rejected**: a repository with one
+  odd commit is still scannable.
+- Anything else — the wrong number of fields, an unreadable timestamp — is a
+  `ParseError` that names the commit. A malformed record stops the scan of that
+  repository and says why; it never becomes a zero.
+- Property tests (`any_*`, `the_count_is_the_number_of_records`,
+  `arbitrary_bytes_are_an_answer_not_a_panic`) assert that arbitrary bytes
+  produce an answer and that the count is the number of records: nothing dropped,
+  nothing counted twice.
+
+A **commit message is never rendered as markup**. The terminal gets it through
+`comfy-table`, which measures and pads characters; the JSON report escapes it;
+the web page puts it in a text node, never as HTML. A subject containing ANSI
+escapes or `<script>` is therefore a strange-looking string, not an instruction.
+
+### The plan file
+
+`plan.rs` parses two hand-edited formats. Neither is trusted: a date outside the
+plan year, a weekday that disagrees with its date, a duplicate date, an
+impossible background level, a glyph that is not exactly one character, a row
+with the wrong number of fields — each is a `PlanError` naming the file, the line
+and the reason. Property tests assert that arbitrary text is an answer rather
+than a panic, and that every accepted date is inside the plan year.
+
+The plan cannot make the tool do anything but draw a chart. It carries no paths,
+no commands and no sizes.
+
+### The configuration file
+
+TOML, parsed by `toml` with `deny_unknown_fields`: an unknown key is an error
+naming the key, so a typo cannot silently disable a setting. Paths in it are used
+as paths — they are opened, not executed — and a `roots` entry that does not
+exist is a discovery error, not a crash.
+
+### GitHub's answers
+
+Every response is validated field by field, and a field that is missing or of the
+wrong type is a `GithubError::SchemaMismatch` naming the field. A figure is never
+coerced into a plausible one: an unknown `contributionLevel` is refused rather
+than mapped to the nearest known level, because a wrong level is a wrong chart.
+
+Property tests drive all three parsers (`calendar`, `repos::breakdown`,
+`types::fetch`) with generated JSON trees whose keys are drawn from the real
+field vocabulary, so the parser is reached at every level. The property is that
+every document produces either data or a named error — never a panic, and never a
+figure invented from a document that did not say it.
+
+### The local server's responses
+
+Covered in Part 2. In short: the page is same-origin, the API is token-gated and
+the token never appears in a response.
+
+## The token
+
+The token is the only secret the tool holds, and every path that could carry it
+is closed:
+
+| Where it could leak | What happens instead |
+|---|---|
+| Standard output or error | Never printed. `crates/contribmap-cli/tests/secrets.rs` runs every command, with and without `--verbose`, and asserts the token and a distinctive substring of it appear in neither stream. |
+| An error message | The refusal is reported by status and scope ("the token was refused", "the token needs `read:user`"), never by echoing the credential. Asserted against a `401`. |
+| The API cache | The cache holds GitHub's responses, never the request. Asserted by walking every file under the cache directory after a run. |
+| The configuration file | Never written. There is no command that writes a token. |
+| An environment variable of a child process | Nothing is put in one. With `token_source = "gh"` the token arrives through a pipe from `gh auth token`, and every `git` child is spawned with `GIT_TERMINAL_PROMPT=0` and no token at all. |
+| Process memory after use | Held in a `Secret` that zeroises on drop. |
+| A command line argument | Never accepted as one: `--token` does not exist, so it cannot be read out of another process's arguments. |
+
+## The network
+
+One host is contacted: `api.github.com`, over HTTPS, with the token in an
+`Authorization: Bearer` header.
+
+- The endpoint is a **compile-time constant**. `Client::new` uses
+  `CONTRIBMAP_TEST_GRAPHQL_URL` only when the crate is built with the
+  `test-support` feature; in any other build the variable does not exist. A test
+  that exists only in such a build sets the variable and asserts the URL did not
+  change (`a_release_build_cannot_be_pointed_at_another_host`).
+- `source = "local"` makes **no request at all**, even with a token in the
+  environment and a reachable endpoint. Asserted per command in `secrets.rs`.
+  The commands whose subject *is* the API — `calendar`, `repos`, `reconcile`,
+  `calibrate` — ask by definition, and are listed as such in the test.
+- No telemetry, no update check, no analytics. The full list of queries is in
+  `api.md`.
+
+## Subprocesses
+
+`git` and, optionally, `gh`. Both are spawned with argument arrays — never
+through a shell — so a path or a branch name containing `;`, `$()` or a quote is
+an argument, not a command. Each spawn has a timeout (D16) and a killed process
+is reported, not waited on.
+
+## Denial of service against yourself
+
+A repository can be enormous, a clone can be shallow, a `git` call can hang. The
+timeout covers the last; the scan is parallel and bounded (`min(cores, 8)`
+repositories at once) so one slow clone cannot occupy the whole run; and a
+repository that fails is reported and skipped rather than failing the command.
+
+## What this part does not protect against
+
+- **A malicious `git` or `gh` on your `PATH`.** The tool runs the program it is
+  told to run. If that program is not the one you think it is, it has your
+  privileges and your token through the pipe.
+- **A malicious repository exploiting `git` itself.** The tool reads through
+  `git`; a vulnerability in `git`'s own parsers is `git`'s to fix. The tool's
+  contribution is to pass no untrusted string as a command and to keep its own
+  parsing total.
+- **Your own configuration.** `roots` can point anywhere you can read; that is
+  the point of the tool.
+- **A compromised crates.io dependency.** Mitigated by `cargo audit` at each
+  release and by a small dependency set (see `decisions.md`), not by sandboxing.
+
+---
+
+# Part 2 — the local server
 
 ## What it protects against
 
@@ -149,9 +294,27 @@ of CORS a policy rather than an oversight.
 ## Verifying it
 
 ```
-cargo test -p contribmap-server security
+cargo test -p contribmap-server security      # Part 2: the server
 cargo test -p contribmap-server assets
+
+cargo test -p contribmap-cli --features test-support --test secrets
+cargo test -p contribmap-core --lib -- properties arbitrary
+cargo test -p contribmap-core --lib -- github::edge_cases
 ```
 
 The tests are the specification: if one is removed, the claim above stops being
 true.
+
+## The dependency audit
+
+Run at each release, with the tool that exists for it:
+
+```
+cargo install cargo-audit --locked     # once
+cargo audit
+npm --prefix web audit
+```
+
+The results of the last run are recorded in `decisions.md` under *2027-01-23 —
+The security review (M8.3)*. A finding that cannot be fixed by updating is
+written down there with the reason, rather than left in a build log nobody reads.

@@ -267,3 +267,114 @@ fn a_revoked_token_mid_run_is_reported_as_unauthorised() {
 
     assert!(matches!(error, GithubError::Unauthorized), "{error}");
 }
+
+// --- anything at all (M8.3) ------------------------------------------------
+//
+// The three response parsers read a document written by a service the tool does
+// not control. "Nothing crashes" has to hold for documents nobody wrote on
+// purpose, not only for the shapes above, so the payloads below are generated:
+// a JSON tree whose keys are drawn from the real field names, so the parser is
+// reached at every level rather than failing on the first lookup.
+//
+// The property is not "it parses". It is that every input produces an answer —
+// data or a named error — and never a panic, and never a figure invented from a
+// document that did not say it.
+
+use proptest::prelude::*;
+
+/// The field names these three documents actually use.
+const KEYS: &[&str] = &[
+    "viewer",
+    "login",
+    "id",
+    "contributionsCollection",
+    "contributionCalendar",
+    "totalContributions",
+    "weeks",
+    "contributionDays",
+    "date",
+    "weekday",
+    "contributionCount",
+    "contributionLevel",
+    "color",
+    "commitContributionsByRepository",
+    "contributions",
+    "nodes",
+    "pageInfo",
+    "hasNextPage",
+    "totalCount",
+    "occurredAt",
+    "repository",
+    "nameWithOwner",
+    "isFork",
+    "isPrivate",
+];
+
+/// A key from the real vocabulary, or one nobody would write.
+fn arbitrary_key() -> impl Strategy<Value = String> {
+    prop_oneof![
+        prop::sample::select(KEYS).prop_map(str::to_string),
+        "[a-zA-Z]{1,10}".prop_map(String::from),
+    ]
+}
+
+/// A JSON tree built from those names, so the parser is reached at every level
+/// instead of failing on the first lookup.
+fn arbitrary_json() -> impl Strategy<Value = serde_json::Value> {
+    let leaf = prop_oneof![
+        Just(serde_json::Value::Null),
+        any::<bool>().prop_map(serde_json::Value::Bool),
+        any::<i64>().prop_map(serde_json::Value::from),
+        any::<u64>().prop_map(serde_json::Value::from),
+        "[ -~]{0,12}".prop_map(serde_json::Value::from),
+    ];
+
+    leaf.prop_recursive(4, 24, 5, |inner| {
+        prop_oneof![
+            prop::collection::vec(inner.clone(), 0..4).prop_map(serde_json::Value::Array),
+            prop::collection::vec((arbitrary_key(), inner), 0..4)
+                .prop_map(|pairs| { serde_json::Value::Object(pairs.into_iter().collect()) }),
+        ]
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The calendar parser, on a document nobody wrote on purpose.
+    #[test]
+    fn an_arbitrary_calendar_is_an_answer_not_a_panic(payload in arbitrary_json()) {
+        let server = FakeGitHub::routed(vec![], Reply::Data(payload)).expect("server");
+
+        match calendar::fetch(&client(&server), 2027, at()) {
+            Ok(calendar) => {
+                // A figure that was read must be the figure that was there:
+                // every day is inside the year the request named.
+                for day in calendar.days.values() {
+                    prop_assert_eq!(chrono::Datelike::year(&day.date), 2027);
+                }
+            }
+            Err(error) => {
+                // Every refusal names a field or a status; none is a panic and
+                // none is a silent zero.
+                prop_assert!(!error.to_string().is_empty());
+            }
+        }
+    }
+
+    /// The per-repository breakdown parser.
+    #[test]
+    fn an_arbitrary_breakdown_is_an_answer_not_a_panic(payload in arbitrary_json()) {
+        let server = FakeGitHub::routed(vec![], Reply::Data(payload)).expect("server");
+
+        let _ = repos::breakdown(&client(&server), date(2027, 1, 1), date(2027, 12, 31));
+    }
+
+    /// The per-type breakdown parser.
+    #[test]
+    fn an_arbitrary_type_breakdown_is_an_answer_not_a_panic(payload in arbitrary_json()) {
+        let server = FakeGitHub::routed(vec![], Reply::Data(payload)).expect("server");
+
+        let _ = super::types::fetch(&client(&server), date(2027, 1, 1), date(2027, 12, 31));
+    }
+}

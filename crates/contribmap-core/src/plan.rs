@@ -910,3 +910,81 @@ mod header_tests {
         assert!(header_claim("# a plan\n2027-01-03  Sun  T\n").is_none());
     }
 }
+
+/// The plan is a file the user edits by hand, so it is the most likely input in
+/// the tool to be malformed (M8.3). A panic here would be a crash on a typo; the
+/// contract is a `PlanError` that names the file, the line and the reason.
+#[cfg(test)]
+mod properties {
+    use super::*;
+
+    use proptest::prelude::*;
+
+    /// The weekday a date falls on, spelled the way the format wants.
+    fn weekday_of(date: NaiveDate) -> &'static str {
+        weekday_name(date.weekday())
+    }
+
+    proptest! {
+    #[test]
+    fn an_arbitrary_day_list_is_an_answer_not_a_panic(text in "[\\p{L}\\p{N} ,:;#\\-\\n]{0,400}") {
+        let _ = from_day_list("plan.txt", &text, 2027, 12);
+    }
+
+    #[test]
+    fn an_arbitrary_csv_is_an_answer_not_a_panic(text in "[\\p{L}\\p{N} ,:;#\\-\\n]{0,400}") {
+        let _ = from_csv("plan.csv", &text, 2027, 12);
+    }
+
+    /// Whatever it accepts is inside the plan year: a date outside it is a
+    /// configuration mistake the file must not be able to smuggle in.
+    #[test]
+    fn every_accepted_day_is_in_the_plan_year(
+        days in prop::collection::vec(0u32..800, 1..20),
+        glyph in "[A-Z]",
+    ) {
+        let start = NaiveDate::from_ymd_opt(2027, 1, 1).expect("a date");
+        let mut text = String::new();
+        for offset in &days {
+            let date = start + chrono::Duration::days(i64::from(*offset));
+            text.push_str(&format!("{date}  {}  {glyph}\n", weekday_of(date)));
+        }
+
+        // A duplicate date or a date past 31 December is a refusal, and that is
+        // the right answer; what matters is that every accepted date is inside
+        // the year.
+        if let Ok(plan) = from_day_list("plan.txt", &text, 2027, 12) {
+            for date in plan.days.keys() {
+                prop_assert_eq!(date.year(), 2027, "{} slipped in", date);
+            }
+        }
+    }
+
+    /// A plan that parses keeps every date it was given, and only text days
+    /// are counted as text days.
+    #[test]
+    fn a_generated_plan_reads_back_unchanged(days in prop::collection::vec(0u32..365, 1..12)) {
+        let start = NaiveDate::from_ymd_opt(2027, 1, 1).expect("a date");
+        let unique: std::collections::BTreeSet<u32> = days.into_iter().collect();
+        let mut text = String::new();
+        for offset in &unique {
+            let date = start + chrono::Duration::days(i64::from(*offset));
+            text.push_str(&format!("{date}  {}  T\n", weekday_of(date)));
+        }
+
+        let plan = from_day_list("plan.txt", &text, 2027, 12).expect("a generated plan");
+
+        prop_assert_eq!(plan.text_days(), unique.len());
+        prop_assert_eq!(plan.days.len(), unique.len());
+    }
+
+    /// A glyph is one character or the line is refused — never silently
+    /// truncated to its first character.
+    #[test]
+    fn a_multi_character_glyph_is_refused(glyph in "[A-Z]{2,4}") {
+        let text = format!("2027-01-03  Sun  {glyph}\n");
+
+        prop_assert!(from_day_list("plan.txt", &text, 2027, 12).is_err());
+    }
+    }
+}
