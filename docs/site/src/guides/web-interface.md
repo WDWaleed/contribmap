@@ -1,8 +1,27 @@
 # The web interface
 
+This page describes the page `contribmap serve` opens: how to start it, what
+each part shows, and what to do when it is not the full picture.
+
+**On this page**
+
+- [Starting the server](#starting-the-server)
+- [The header](#the-header)
+- [The graph](#the-graph)
+- [The four views](#the-four-views)
+- [The controls](#the-controls)
+- [The day drawer](#the-day-drawer)
+- [The panels](#the-panels)
+- [Footer and About](#footer-and-about)
+- [Redaction](#redaction)
+- [When the page is not the full picture](#when-the-page-is-not-the-full-picture)
+- [Keyboard summary](#keyboard-summary)
+
+## Starting the server
+
 `contribmap serve` starts a server on `127.0.0.1` and prints one line:
 
-```
+```text
 http://127.0.0.1:51701/#t=e47325b3881f77688de35eb7e66103f0a07b4d87193bf9827ccc2244a96e2f0e
 ```
 
@@ -12,16 +31,17 @@ request, the page reads it, keeps it for the tab and presents it as
 pipeline once at start-up, so a page load is instant and two panels cannot
 disagree about the same number.
 
-```
+```text
 contribmap serve [--port <n>] [--open] [--config <file>] [--source <mode>] [--redact]
 ```
 
 `--port 0` (the default) asks the operating system for a free port. `--open`
-opens a browser; the configuration's `[server] open` does the same.
+opens a browser; the configuration's `[server] open` does the same. The server
+answers only on the loopback interface, with a `Host` allow-list, an `Origin`
+check on writes and no CORS headers — the full rules are in the
+[HTTP API](../reference/api.md) and the [Threat model](../under-the-hood/threat-model.md).
 
-## What is on the page
-
-### Header
+## The header
 
 A small grid mark beside the title, then the year, the target and the layers the
 report was built from, with two badges and a theme switch:
@@ -35,7 +55,7 @@ report was built from, with two badges and a theme switch:
   theme. The first load follows `prefers-color-scheme`; a choice is remembered
   per tab.
 
-### The graph
+## The graph
 
 The graph is the page's main card: a header row with the year's title, the day
 count and the current view, and the legend on the right. The year is drawn the
@@ -59,14 +79,26 @@ Move with the **arrow keys**, **Home**/**End** for the ends of the year,
 **Enter** or **Space** to open the day's drawer. The focused cell is announced
 with its date, counts, level and, where relevant, the projection's arithmetic.
 
-### Controls
+## The four views
+
+| View | Shows | Colours |
+|---|---|---|
+| `actual` | what GitHub shows — GitHub's own count and level per day | GitHub's colour string for the day |
+| `projected` | the same, plus the local-only terms (`unpushed`, `pending`, `unreflected_future`) | GitHub's colour where the day is GitHub's; the palette with a hatch where the projection lifts it |
+| `plan` | what the plan intends — text days at the top level with their glyph, background days at their planned level | the palette |
+| `diff` | where the plan and the data disagree — short or below the top level, stray, mismatch | the palette |
+
+Switching the view changes only what is drawn; it never asks the server for
+anything. The counts in the header and the panels stay those of the report.
+
+## The controls
 
 The controls sit in one card with two groups. The **View** row changes only what
 is drawn; it never asks the server for anything:
 
 | Control | Values |
 |---|---|
-| **View** | `actual` — what GitHub shows; `projected` — the same plus the local-only terms; `plan` — what the plan intends; `diff` — where plan and data disagree |
+| **View** | `actual`, `projected`, `plan`, `diff` |
 | **Letters** | draw the text-day glyph in the cell |
 
 The **Data** group below it holds the requests — the caption says so: changing
@@ -90,7 +122,12 @@ API cache. **Rescan** (`POST /api/rescan`) scans the clones again and writes
 only the scan cache. Neither can quietly change the other half; a failed refresh
 leaves the previous figures in place.
 
-### The day drawer
+## The day drawer
+
+![The day drawer](../images/day.png)
+
+*One day in full: GitHub's count, the clones' commits, the projection and the
+reconciliation. Screenshot made with `--redact`.*
 
 Click a cell (or press Enter) for one day in full: a panel with the date, the
 plan's word for the day and a close button at the top, then four sections, each
@@ -108,7 +145,7 @@ in its own card:
 4. **Reconciliation** — the like-for-like comparison between the two layers,
    with the blockers listed when the two may not be compared at all.
 
-### Panels
+## The panels
 
 - **Summary** — the year's figures as stat cards, each with its provenance badge
   and a thin progress bar where a fraction exists, and the detail a table of
@@ -123,18 +160,18 @@ in its own card:
   commits ignored because their author address is not one of yours, and
   repositories GitHub knows that have no local clone.
 
-### Footer and About
+## Footer and About
 
 The footer shows the version, `schema_version`, the viewer's login and a
 `redacted` marker when redaction is on. **About and privacy** expands the
-privacy statement (D27).
+privacy statement.
 
 ## Redaction
 
 `contribmap serve --redact` (or `redact = true`) applies the same redactor the
 command line uses to every API payload: repository names, paths, the login,
 branch names and commit subjects become stable salted pseudonyms. Two redacted
-payloads can still be compared with each other.
+payloads can still be compared with each other. See [Redaction](redaction.md).
 
 ## When the page is not the full picture
 
@@ -147,6 +184,13 @@ payloads can still be compared with each other.
   `/api/calendar` answers `502` rather than an empty calendar.
 - **A reload.** The token is kept for the tab in `sessionStorage`, so a reload
   works and a closed tab forgets it.
+- **A 401.** The page sends `Authorization: Bearer <token>` on every API call;
+  a request without the token, or with another tab's token, is answered `401
+  unauthorized`. Reload the printed URL — the token in its fragment is the one
+  this server accepts.
+- **A 403.** A request whose `Host` or `Origin` is not this server is refused
+  with `host_not_allowed` or `origin_not_allowed`. Open the URL the server
+  printed rather than a bookmarked host name.
 
 ## Keyboard summary
 
@@ -157,3 +201,11 @@ payloads can still be compared with each other.
 | Enter / Space | graph | open the day's drawer |
 | Esc | drawer | close it; focus returns to the cell it was opened from |
 | Tab | anywhere | move through controls and panels |
+
+## See also
+
+- [Quick start](../getting-started/quick-start.md) — the first four commands, including `serve`.
+- [HTTP API](../reference/api.md) — the routes the page calls.
+- [Provenance](../concepts/provenance.md) — what the badges mean.
+- [Redaction](redaction.md) — what `--redact` hides.
+- [Threat model](../under-the-hood/threat-model.md) — why the server is loopback-only.

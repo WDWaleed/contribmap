@@ -30,6 +30,13 @@ const DOCS: &[&str] = &[
     "docs/site/src/concepts/caches-and-staleness.md",
     "docs/site/src/reference/configuration.md",
     "docs/site/src/guides/web-interface.md",
+    "docs/site/src/guides/using-from-other-projects.md",
+    "docs/site/src/guides/your-own-plan.md",
+    "docs/site/src/guides/many-repositories.md",
+    "docs/site/src/guides/redaction.md",
+    "docs/site/src/guides/automation.md",
+    "docs/site/src/guides/exporting.md",
+    "docs/site/src/guides/refreshing-and-caching.md",
     "docs/site/src/faq.md",
 ];
 
