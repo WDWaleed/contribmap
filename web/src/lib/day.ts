@@ -57,8 +57,8 @@ export const STATE_LABEL: Record<CommitState, string> = {
 /** The tone each state is drawn in; unpushed is the one that changes the future. */
 export const STATE_TONE: Record<CommitState, string> = {
     on_remote_default_branch: 'border-edge text-muted',
-    unpushed: 'border-warn/40 bg-warn-soft text-warn',
-    pending: 'border-info/40 bg-info-soft text-info',
+    unpushed: 'border-warn/60 text-warn',
+    pending: 'border-info/60 text-info',
 }
 
 /** The relationship tokens, as evidence rather than as a verdict. */

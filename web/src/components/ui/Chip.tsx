@@ -18,17 +18,17 @@ export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const TONE: Record<ChipTone, string> = {
-    neutral: 'border-edge bg-surface-2 text-ink-2',
-    accent: 'border-accent/50 bg-accent-soft text-accent',
-    ok: 'border-ok/40 bg-ok-soft text-ok',
-    warn: 'border-warn/40 bg-warn-soft text-warn',
-    crit: 'border-crit/40 bg-crit-soft text-crit',
-    info: 'border-info/40 bg-info-soft text-info',
+    neutral: 'border-edge text-muted',
+    accent: 'border-accent/60 text-accent',
+    ok: 'border-ok/60 text-ok',
+    warn: 'border-warn/60 text-warn',
+    crit: 'border-crit/60 text-crit',
+    info: 'border-info/60 text-info',
 }
 
 const BASE =
-    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ' +
-    'tracking-[0.06em] uppercase'
+    'inline-flex items-center gap-1 rounded border px-1.5 py-px text-[10px] font-medium ' +
+    'tracking-wide uppercase'
 
 /** A small pill label. */
 export function Chip({ tone = 'neutral', className, ...rest }: ChipProps) {

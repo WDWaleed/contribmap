@@ -389,7 +389,7 @@ function Local({ detail }: { detail: DayDetail }) {
                                     <div className="flex flex-wrap items-center gap-2 text-xs">
                                         <CommitClock authoredAt={commit.authored_at} />
                                         <span
-                                            className={`rounded-full border px-1.5 py-px ${STATE_TONE[commit.state]}`}
+                                            className={`rounded border px-1.5 py-px ${STATE_TONE[commit.state]}`}
                                             title={stateTitle(commit)}
                                         >
                                             {STATE_LABEL[commit.state]}
@@ -397,7 +397,7 @@ function Local({ detail }: { detail: DayDetail }) {
                                         <EligibilityMark commit={commit} />
                                         {commit.future ? (
                                             <span
-                                                className="rounded-full border border-dashed border-edge px-1.5 py-px text-muted"
+                                                className="rounded border border-dashed border-edge px-1.5 py-px text-muted"
                                                 title="Authored after today: GitHub cannot have counted it."
                                             >
                                                 future
@@ -457,11 +457,11 @@ function EligibilityMark({ commit }: { commit: LocalCommit }) {
         commit.eligibility === 'eligible'
             ? 'border-edge text-muted'
             : commit.eligibility === 'ineligible'
-              ? 'border-crit/40 bg-crit-soft text-crit'
-              : 'border-warn/40 bg-warn-soft text-warn'
+              ? 'border-crit/60 text-crit'
+              : 'border-warn/60 text-warn'
     return (
         <span
-            className={`rounded-full border px-1.5 py-px ${tone}`}
+            className={`rounded border px-1.5 py-px ${tone}`}
             title={eligibilityTitle(commit)}
         >
             {ELIGIBILITY_LABEL[commit.eligibility]}

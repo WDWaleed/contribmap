@@ -77,7 +77,7 @@ describe('Chip', () => {
         render(<Chip tone="warn">projected</Chip>)
 
         const chip = screen.getByText('projected')
-        expect(chip.className).toContain('bg-warn-soft')
+        expect(chip.className).toContain('border-warn/60')
         expect(chip.className).toContain('text-warn')
     })
 })
