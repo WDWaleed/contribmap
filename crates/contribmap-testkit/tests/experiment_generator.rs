@@ -187,7 +187,7 @@ fn generator_reports_a_day_list_that_is_too_short() {
 
 #[test]
 fn day_list_parsing_ignores_comments_and_sorts_the_dates() {
-    let text = "# THEo & CAS on the 2027 contribution chart\n\
+    let text = "# THEO & CAS on the 2027 contribution chart\n\
                 2027-01-10  Sun  T\n\
                 \n\
                 2027-01-03  Sun  T\n";

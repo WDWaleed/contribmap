@@ -20,12 +20,15 @@ import { describe, expect, it } from 'vitest'
 
 import { SCHEMA_VERSION, SchemaVersionError, assertKeys, assertSchemaVersion } from './contract'
 import type {
+    BreakdownWindow,
     DayDetail,
     LocalCommit,
     LocalRepo,
     Reconciliation,
+    RepoContribution,
     RepoDay,
     SummaryReport,
+    WarningReport,
     YearReport,
 } from './types'
 
@@ -178,6 +181,80 @@ const REPO_DAY_LIST_IS_COMPLETE: Exclude<keyof RepoDay, RepoDayKey> extends neve
     true
 const REPO_DAY_LIST_IS_KNOWN: Exclude<RepoDayKey, keyof RepoDay> extends never ? true : never = true
 
+// --- the panels' documents -------------------------------------------------
+
+/**
+ * The distribution row.
+ *
+ * `commit_contributions` and `share` are `Stat`s, not numbers: they carry the
+ * layer that produced them, and the panel prints that provenance. This list
+ * exists because the type once said `number` and the test only pinned the top
+ * level of the year report — so the page would have read `undefined` where a
+ * count should be, and nothing failed.
+ */
+const CONTRIBUTION_KEYS = ['repo', 'commit_contributions', 'share', 'api', 'local'] as const
+
+type ContributionKey = (typeof CONTRIBUTION_KEYS)[number]
+const CONTRIBUTION_LIST_IS_COMPLETE: Exclude<
+    keyof RepoContribution,
+    ContributionKey
+> extends never
+    ? true
+    : never = true
+const CONTRIBUTION_LIST_IS_KNOWN: Exclude<ContributionKey, keyof RepoContribution> extends never
+    ? true
+    : never = true
+
+const WARNING_KEYS = [
+    'id',
+    'severity',
+    'date',
+    'message',
+    'depends_on',
+    'stale',
+    'local_incomplete',
+    'breakdown_incomplete',
+] as const
+const WARNING_REQUIRED = ['id', 'severity', 'message', 'depends_on'] as const
+
+type WarningKey = (typeof WARNING_KEYS)[number]
+const WARNING_LIST_IS_COMPLETE: Exclude<keyof WarningReport, WarningKey> extends never
+    ? true
+    : never = true
+const WARNING_LIST_IS_KNOWN: Exclude<WarningKey, keyof WarningReport> extends never ? true : never =
+    true
+
+const WINDOW_KEYS = ['from', 'to', 'completeness', 'audit'] as const
+const AUDIT_KEYS = [
+    'aggregate_commits',
+    'aggregate_repos',
+    'restricted_contributions',
+    'has_restricted',
+    'enumerated_commits',
+    'enumerated_repos',
+    'limits_hit',
+    'reason',
+] as const
+const AUDIT_REQUIRED = ['enumerated_commits', 'enumerated_repos', 'limits_hit', 'reason'] as const
+
+type WindowKey = (typeof WINDOW_KEYS)[number]
+const WINDOW_LIST_IS_COMPLETE: Exclude<keyof BreakdownWindow, WindowKey> extends never
+    ? true
+    : never = true
+const WINDOW_LIST_IS_KNOWN: Exclude<WindowKey, keyof BreakdownWindow> extends never ? true : never =
+    true
+
+type AuditKey = (typeof AUDIT_KEYS)[number]
+const AUDIT_LIST_IS_COMPLETE: Exclude<
+    keyof BreakdownWindow['audit'],
+    AuditKey
+> extends never
+    ? true
+    : never = true
+const AUDIT_LIST_IS_KNOWN: Exclude<AuditKey, keyof BreakdownWindow['audit']> extends never
+    ? true
+    : never = true
+
 // --- the tests -------------------------------------------------------------
 
 describe('the year report', () => {
@@ -221,6 +298,52 @@ describe('the year report', () => {
         expect(report.grid.columns).toBeGreaterThanOrEqual(53)
         expect(report.grid.first_column_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
         expect(typeof report.grid.from_api).toBe('boolean')
+    })
+
+    it('has a distribution this build can read', () => {
+        const report = golden('year_report.json') as YearReport
+        for (const row of report.repos_on_text_days) {
+            assertKeys(`year_report.json contribution ${row.repo}`, row, CONTRIBUTION_KEYS)
+            // Every figure is a Stat. A bare number here is the drift this test
+            // was added for, and it would print as `undefined` on the page.
+            for (const key of ['commit_contributions', 'share', 'api', 'local'] as const) {
+                expect(typeof row[key].value, `${row.repo}.${key}.value`).toBe('number')
+                expect(typeof row[key].provenance, `${row.repo}.${key}.provenance`).toBe('string')
+            }
+        }
+    })
+
+    it('has warnings this build can read', () => {
+        const report = golden('year_report.json') as YearReport
+        for (const warning of report.warnings) {
+            assertKeys(`year_report.json warning ${warning.id}`, warning, WARNING_KEYS, WARNING_REQUIRED)
+            expect(['critical', 'warning', 'info']).toContain(warning.severity)
+            expect(Array.isArray(warning.depends_on)).toBe(true)
+        }
+    })
+
+    it('has a breakdown this build can read', () => {
+        const report = golden('year_report.json') as YearReport
+        for (const window of report.breakdown.windows) {
+            assertKeys(`year_report.json window ${window.from}`, window, WINDOW_KEYS)
+            assertKeys(
+                `year_report.json window ${window.from} audit`,
+                window.audit,
+                AUDIT_KEYS,
+                AUDIT_REQUIRED,
+            )
+        }
+    })
+
+    it('has a local scan this build can read', () => {
+        const report = golden('year_report.json') as YearReport
+        expect(typeof report.local_scan.complete).toBe('boolean')
+        expect(Array.isArray(report.local_scan.walk_errors)).toBe(true)
+        for (const repo of report.local_scan.repos) {
+            expect(typeof repo.repo).toBe('string')
+            expect(typeof repo.completeness).toBe('string')
+            expect(Array.isArray(repo.errors)).toBe(true)
+        }
     })
 })
 
@@ -359,5 +482,9 @@ describe('the contract itself', () => {
         expect([COMMIT_LIST_IS_COMPLETE, COMMIT_LIST_IS_KNOWN]).toEqual([true, true])
         expect([LOCAL_REPO_LIST_IS_COMPLETE, LOCAL_REPO_LIST_IS_KNOWN]).toEqual([true, true])
         expect([REPO_DAY_LIST_IS_COMPLETE, REPO_DAY_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([CONTRIBUTION_LIST_IS_COMPLETE, CONTRIBUTION_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([WARNING_LIST_IS_COMPLETE, WARNING_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([WINDOW_LIST_IS_COMPLETE, WINDOW_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([AUDIT_LIST_IS_COMPLETE, AUDIT_LIST_IS_KNOWN]).toEqual([true, true])
     })
 })

@@ -4,16 +4,26 @@
  * The shell owns nothing but presentation. Every number it shows arrives already
  * classified, so a projected count cannot be printed as if it were counted: the
  * badge is part of the component that prints it, not a decision made here.
+ *
+ * The only state it keeps is the graph's ref, because the warnings list needs to
+ * move the graph's cursor to a day. That is one component asking another for a
+ * thing only it can do, and the ref is how the two say so out loud.
  */
+
+import { useRef } from 'react'
 
 import type { DayDetail, EffectiveConfig, Health, YearReport } from '../api/types'
 import { notesOf } from '../lib/notes'
 import type { ViewState } from '../lib/view'
-import { DataAgeBadge, Marker, ProjectedBadge, StatValue } from './Badge'
+import { DataAgeBadge, ProjectedBadge } from './Badge'
 import { Controls } from './Controls'
 import { DayDrawer } from './DayDrawer'
-import { Graph } from './Graph'
+import { Distribution } from './Distribution'
+import { Graph, type GraphHandle } from './Graph'
 import { Notice } from './Notice'
+import { Notices } from './Notices'
+import { Summary } from './Summary'
+import { Warnings } from './Warnings'
 
 /** What the drawer is doing, if it is open at all. */
 export type DayState =
@@ -62,7 +72,7 @@ export function Shell({
     onCloseDay,
 }: ShellProps) {
     const notes = notesOf(report, health)
-    const next = report.summary.next_text_day_needing_contributions
+    const graph = useRef<GraphHandle | null>(null)
 
     return (
         <div className="mx-auto flex min-h-full max-w-5xl flex-col gap-5 p-6">
@@ -110,6 +120,7 @@ export function Shell({
             />
 
             <Graph
+                ref={graph}
                 report={report}
                 palette={config.palette}
                 mode={view.mode}
@@ -134,32 +145,18 @@ export function Shell({
                 />
             )}
 
-            <section aria-label="Progress" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Figure
-                    label="text days"
-                    value={<StatValue stat={report.summary.text_days_total} />}
-                />
-                <Figure label="met" value={<StatValue stat={report.summary.text_days_met} />} />
-                <Figure
-                    label="short"
-                    value={<StatValue stat={report.summary.text_days_short} />}
-                />
-                <Figure
-                    label="still needed"
-                    value={<StatValue stat={report.summary.shortfall} />}
-                />
-            </section>
+            <Summary report={report} onOpenDay={onOpenDay} />
 
-            <section className="flex flex-wrap items-center gap-3 rounded border border-edge bg-surface px-3 py-2 text-sm">
-                <span className="text-muted">first text day owed commits</span>
-                <span className="font-medium tabular-nums">{next ?? 'none'}</span>
-                {report.summary.stray_days.value > 0 ? (
-                    <span className="flex items-center gap-1.5 text-muted">
-                        <Marker kind="uncertain" />
-                        {String(report.summary.stray_days.value)} unplanned days have activity
-                    </span>
-                ) : null}
-            </section>
+            <Warnings
+                warnings={report.warnings}
+                onFocusDay={(date) => {
+                    graph.current?.focus(date)
+                }}
+            />
+
+            <Distribution report={report} />
+
+            <Notices report={report} />
 
             <footer className="mt-auto flex flex-wrap gap-4 text-xs text-muted">
                 <span>contribmap {health.version}</span>
@@ -167,16 +164,6 @@ export function Shell({
                 <span>{report.viewer.login}</span>
                 {config.redact ? <span>redacted</span> : null}
             </footer>
-        </div>
-    )
-}
-
-/** One number with its label. */
-function Figure({ label, value }: { label: string; value: React.ReactNode }) {
-    return (
-        <div className="rounded border border-edge bg-surface px-3 py-2">
-            <div className="text-xs uppercase tracking-wide text-muted">{label}</div>
-            <div className="text-lg font-medium">{value}</div>
         </div>
     )
 }

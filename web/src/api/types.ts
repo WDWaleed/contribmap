@@ -113,11 +113,19 @@ export interface WarningReport {
     breakdown_incomplete?: boolean
 }
 
-/** Commit contributions per repository on the text days. */
+/**
+ * Commit contributions per repository on the text days.
+ *
+ * Commit-only by construction (D14): neither layer attributes an issue, a review
+ * or a pull request to a repository, so the panel that prints these numbers says
+ * "commit contributions" and never "contributions".
+ */
 export interface RepoContribution {
     repo: string
-    commit_contributions: number
-    share: number
+    /** Commit contributions, with the layer that counted them. */
+    commit_contributions: Stat<number>
+    /** Its share of the text days' commit contributions, 0–1. */
+    share: Stat<number>
     api: Stat<number>
     local: Stat<number>
 }
@@ -154,6 +162,7 @@ export interface BreakdownWindow {
         aggregate_commits?: number
         aggregate_repos?: number
         restricted_contributions?: number
+        has_restricted?: boolean
         enumerated_commits: number
         enumerated_repos: number
         limits_hit: string[]

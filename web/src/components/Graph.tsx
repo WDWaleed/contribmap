@@ -12,7 +12,7 @@
  * carries a corner dot.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 
 import type { DayReport, EffectiveConfig, YearReport } from '../api/types'
 import { inkOn } from '../lib/contrast'
@@ -32,6 +32,19 @@ const LOST = '#f85149'
 const AT_RISK = '#d29922'
 const MISMATCH = '#a371f7'
 
+/**
+ * What the shell can ask the graph to do.
+ *
+ * One method, because there is one thing the page needs from outside: the
+ * warnings list names a day, and the reader should land on that day's square.
+ * Reaching into the DOM from the panel instead would mean two components sharing
+ * a `data-date` attribute as if it were an API.
+ */
+export interface GraphHandle {
+    /** Puts the roving cursor on a date and moves focus there. */
+    focus: (date: string) => void
+}
+
 /** What the graph needs. */
 export interface GraphProps {
     report: YearReport
@@ -40,6 +53,7 @@ export interface GraphProps {
     /** Draw a `T` on text days, for readers who cannot see the ring. */
     showLetters: boolean
     onOpenDay?: (date: string) => void
+    ref?: React.Ref<GraphHandle>
 }
 
 /** How one cell is painted. */
@@ -138,7 +152,7 @@ function labelOf(day: DayReport, model: string): string {
 }
 
 /** The year graph. */
-export function Graph({ report, palette, mode, showLetters, onOpenDay }: GraphProps) {
+export function Graph({ report, palette, mode, showLetters, onOpenDay, ref }: GraphProps) {
     const dates = useMemo(() => report.days.map((day) => day.date), [report.days])
     const byDate = useMemo(
         () => new Map(report.days.map((day) => [day.date, day])),
@@ -164,6 +178,22 @@ export function Graph({ report, palette, mode, showLetters, onOpenDay }: GraphPr
         wantFocus.current = false
         svgRef.current?.querySelector<SVGGElement>(`[data-date="${focused}"]`)?.focus()
     }, [focused])
+
+    // Moving the cursor from outside: focus immediately, then let the roving
+    // state follow, so a second click on the same warning still moves focus.
+    useImperativeHandle(
+        ref,
+        () => ({
+            focus: (date: string) => {
+                if (!byDate.has(date)) {
+                    return
+                }
+                setFocused(date)
+                svgRef.current?.querySelector<SVGGElement>(`[data-date="${date}"]`)?.focus()
+            },
+        }),
+        [byDate],
+    )
 
     /** Moves the roving cursor, if the destination is inside the year. */
     function moveTo(date: string) {

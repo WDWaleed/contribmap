@@ -23,6 +23,8 @@ tests/fixtures/recorded/
 # --- Planning notes kept out of history by the owner ------------------------
 implementation.md
 commit_dates_2027.txt
+# Conduct notes for agents working in other projects: local, not published.
+docs/agent_commit_budget.md
 
 # --- Editors / OS -----------------------------------------------------------
 .idea/
