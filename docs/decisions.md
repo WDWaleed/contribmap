@@ -780,7 +780,7 @@ derived on read.
 separate commits, but they live in one module and share its types; splitting them
 produced an empty commit, which is worse than an honest combined one.
 
-### 2026-12-11 — The scan cache and the local layer's closeout (M2.7–M2.CL)
+### 2027-01-03 — The scan cache and the local layer's closeout (M2.7–M2.CL)
 
 **Only the expensive half is cached.** A scan is `git log` plus the `rev-list`
 sets, then a cheap pass that turns them into records. The cache stores the first
@@ -806,11 +806,11 @@ via a runner call counter", and a counter is cheaper to trust than a timing
 assertion: the test proves a second scan of an unchanged repository asks git less
 than the first, and that loading an entry asks it nothing at all.
 
-**`v0.2.0` is dated 2026-12-11** because every commit in M2 carries that date at
+**`v0.2.0` is dated 2027-01-03** because every commit in M2 carries that date at
 the owner's request. The heading matches the commits it describes rather than the
 wall clock.
 
-### 2026-12-11 — What "non-test code" means to the network check
+### 2027-01-03 — What "non-test code" means to the network check
 
 The network-surface check started failing on 25 URL literals, all of them either
 in a `#[cfg(test)]` module or in a doc comment. The check was right and the new
@@ -832,7 +832,7 @@ and one *after* a `#[cfg(test)]` helper; it requires exactly two violations, the
 plain one and the one after the helper. A scanner that cannot fail is worse than no
 scanner, and a scanner that can be silenced by adding a helper is worse still.
 
-### 2026-12-12 — The plan, the level models and the day views (M3.1–M3.3)
+### 2027-01-03 — The plan, the level models and the day views (M3.1–M3.3)
 
 **The plan's target is never the file's.** A CSV row carries a `commits` column and
 a text row carries a `level`; both are ignored. The target is `target_contributions`
