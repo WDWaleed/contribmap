@@ -432,7 +432,7 @@ mod tests {
                 remote: None,
                 key: RepoKey::parse("me/one"),
             },
-            repo: crate::github::repos::RepoInfo {
+            repo: Some(crate::github::repos::RepoInfo {
                 repo: RepoRef {
                     name_with_owner: "me/one".to_string(),
                     url: String::new(),
@@ -443,7 +443,7 @@ mod tests {
                 default_branch: Some("main".to_string()),
                 viewer_permission: None,
                 parent: None,
-            },
+            }),
             pages_site: false,
         }];
 

@@ -57,6 +57,28 @@ a scan that read no repository.
 (`input`, `github_default`), `report.rs`/`analysis.rs` where `matching.matched`
 is read, and the goldens that carry a local-only run.
 
-**Status:** found on 2027-01-19 while building the day drawer (M6.5), not fixed.
-The 2027 plan does not depend on it — every real run uses `source = "both"` — but
-a mode the GUI offers should not silently produce an empty report.
+**Status:** **fixed in M8.1 (2027-01-23)** by exactly the shape sketched above.
+`Matched.repo` is now `Option<RepoInfo>`; `match_clones` with no list returns
+every clone as matched with `repo: None`; `scan` passes `repo.as_ref()` into the
+`ScanInput` that was already optional, so eligibility comes back
+`uncertain(unmatched,default_branch,relationship)` rather than pretending to
+know. `repos` labels such a clone "local only" instead of "matched".
+
+Two things came out of the fix:
+
+- The `day` command printed `incomplete: a matched repository could not be read
+  in full` for a local-only run, because `local.complete` is false when the
+  comparison is unknown. Nothing had failed to read, so that line is now
+  suppressed when `commits_only` is set — in the CLI and in the drawer — and the
+  `commit-only` line says the true reason.
+- The walk starts *inside* a root, so a root that **is** a clone discovers
+  nothing. A config must point at the folder holding the clone, or name the
+  clone in `[[local.repo]]`. Found while writing the regression test; not
+  changed, because `explicit` exists for that case and widening the walk would
+  make `roots` mean two different things.
+
+Regression tests: `a_local_only_run_counts_the_commits_it_finds` and
+`a_local_only_run_says_what_it_could_not_confirm` in
+`crates/contribmap-cli/tests/commands.rs`, plus
+`without_github_data_every_clone_is_still_scanned` in `discover.rs`.
+

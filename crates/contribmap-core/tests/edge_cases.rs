@@ -33,7 +33,7 @@ fn matched_at(path: &std::path::Path) -> Matched {
             )),
             key: RepoKey::parse("me/repo"),
         },
-        repo: RepoInfo {
+        repo: Some(RepoInfo {
             repo: RepoRef {
                 name_with_owner: "me/repo".to_string(),
                 url: "https://example.invalid/repo".to_string(),
@@ -44,7 +44,7 @@ fn matched_at(path: &std::path::Path) -> Matched {
             default_branch: Some("main".to_string()),
             viewer_permission: Some(RepositoryPermission::Admin),
             parent: None,
-        },
+        }),
         pages_site: false,
     }
 }

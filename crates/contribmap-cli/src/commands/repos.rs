@@ -60,21 +60,34 @@ pub fn run(
                     .copied()
                     .unwrap_or(0),
             );
+            // A clone matched without a GitHub layer (`source = "local"`) has no
+            // repository name to show and no confirmed default branch. Saying so
+            // is better than printing a name nobody asked GitHub about.
+            let (name, branch, layer) = match entry.repo.as_ref() {
+                Some(repo) => (
+                    repo.repo.name_with_owner.clone(),
+                    repo.default_branch
+                        .clone()
+                        .unwrap_or_else(|| "—".to_string()),
+                    "matched".to_string(),
+                ),
+                None => (
+                    "no GitHub layer".to_string(),
+                    "—".to_string(),
+                    "local only".to_string(),
+                ),
+            };
             rows.push([
                 display,
-                entry.repo.repo.name_with_owner.clone(),
-                entry
-                    .repo
-                    .default_branch
-                    .clone()
-                    .unwrap_or_else(|| "—".to_string()),
+                name,
+                branch,
                 entry
                     .clone
                     .remote
                     .as_ref()
                     .map_or_else(|| "—".to_string(), |(name, _)| name.clone()),
                 counts,
-                "matched".to_string(),
+                layer,
             ]);
         }
         for clone in &matching.unmatched_local {

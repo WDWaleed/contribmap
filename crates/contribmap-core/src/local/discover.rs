@@ -164,12 +164,18 @@ pub fn is_bare(path: &Path) -> bool {
 }
 
 /// A clone paired with the GitHub repository it names.
+///
+/// `repo` is `None` when there was no GitHub layer to match against — every
+/// `source = "local"` run. The clone is still scanned; what it loses is the
+/// default branch GitHub would have confirmed, so its commits come back with
+/// `uncertain: relationship` and `uncertain: default_branch` rather than being
+/// silently counted as pushed (D9, and `docs/issues.md` #2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Matched {
     /// The clone.
     pub clone: Clone,
-    /// What GitHub says about the repository.
-    pub repo: crate::github::repos::RepoInfo,
+    /// What GitHub says about the repository, when GitHub was consulted.
+    pub repo: Option<crate::github::repos::RepoInfo>,
     /// Whether the clone serves a project site (from `[[local.repo]]`).
     pub pages_site: bool,
 }
@@ -204,11 +210,21 @@ pub fn match_clones(
     contributing: Option<&std::collections::BTreeSet<RepoKey>>,
 ) -> Matching {
     let Some(list) = list else {
-        // `source = "local"`: matching is skipped, and the report says so rather
-        // than pretending every clone is unmatched.
+        // `source = "local"`: there is nothing to match against, so every clone
+        // is scanned with no GitHub information. Reporting them as `matched`
+        // rather than `unmatched_local` is what makes the mode work at all: the
+        // scan is driven by `matched`, and skipping the match used to skip the
+        // scan (`docs/issues.md` #2).
         return Matching {
-            matched: Vec::new(),
-            unmatched_local: clones.to_vec(),
+            matched: clones
+                .iter()
+                .map(|clone| Matched {
+                    clone: clone.clone(),
+                    repo: None,
+                    pages_site: false,
+                })
+                .collect(),
+            unmatched_local: Vec::new(),
             not_cloned: Vec::new(),
             available: false,
         };
@@ -233,7 +249,7 @@ pub fn match_clones(
                 }
                 matched.push(Matched {
                     clone: clone.clone(),
-                    repo: repo.clone(),
+                    repo: Some(repo.clone()),
                     pages_site: false,
                 });
             }
@@ -909,7 +925,15 @@ mod tests {
 
         assert!(matching.available);
         assert_eq!(matching.matched.len(), 1);
-        assert_eq!(matching.matched[0].repo.repo.name_with_owner, "owner/known");
+        assert_eq!(
+            matching.matched[0]
+                .repo
+                .as_ref()
+                .expect("a matched clone knows its repository")
+                .repo
+                .name_with_owner,
+            "owner/known"
+        );
         assert_eq!(matching.unmatched_local.len(), 2);
         assert_eq!(
             matching.not_cloned,
@@ -918,14 +942,33 @@ mod tests {
     }
 
     #[test]
-    fn without_github_data_matching_is_skipped_and_not_cloned_is_unavailable() {
-        let clones = vec![clone_of(Some("owner/known"), "/repos/known")];
+    fn without_github_data_every_clone_is_still_scanned() {
+        // `source = "local"`: there is nothing to match against, but the clones
+        // must still be scanned — with no GitHub information, so their commits
+        // come back uncertain rather than silently counted. Returning them as
+        // `unmatched_local` and scanning only `matched` made the whole mode
+        // report zero commits (`docs/issues.md` #2).
+        let clones = vec![
+            clone_of(Some("owner/known"), "/repos/known"),
+            clone_of(None, "/repos/unknown"),
+        ];
 
         let matching = match_clones(&clones, None, None);
 
         assert!(!matching.available);
-        assert!(matching.matched.is_empty());
-        assert_eq!(matching.unmatched_local.len(), 1);
+        assert_eq!(
+            matching.matched.len(),
+            2,
+            "every clone is scanned, matched or not"
+        );
+        assert!(
+            matching.matched.iter().all(|entry| entry.repo.is_none()),
+            "no repository is invented for a clone nobody asked GitHub about"
+        );
+        assert!(
+            matching.unmatched_local.is_empty(),
+            "nothing is unmatched when nothing was matched against"
+        );
         assert!(
             matching.not_cloned.is_empty(),
             "empty because unavailable, not because everything is cloned"

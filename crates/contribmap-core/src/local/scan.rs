@@ -146,7 +146,7 @@ impl ScanRequest<'_> {
     fn input<'a>(&'a self, matched: &'a Matched) -> ScanInput<'a> {
         ScanInput {
             clone: &matched.clone,
-            repo: Some(&matched.repo),
+            repo: matched.repo.as_ref(),
             viewer_login: self.viewer_login,
             organizations: self.organizations,
             user_owned_forks: self.user_owned_forks,
@@ -232,7 +232,10 @@ fn scan_repository(
     let completeness = completeness_of(&matched.clone.path, runner);
 
     // The gathered scan is the expensive part, and the only part worth caching.
-    let github_default = Some(matched.repo.default_branch.as_deref()).and_then(|value| value);
+    let github_default = matched
+        .repo
+        .as_ref()
+        .and_then(|repo| repo.default_branch.as_deref());
     let key = request.cache.map(|_| {
         fingerprint(
             &matched.clone.path,
@@ -390,7 +393,7 @@ mod tests {
                 )),
                 key: RepoKey::parse("me/repo"),
             },
-            repo: RepoInfo {
+            repo: Some(RepoInfo {
                 repo: RepoRef {
                     name_with_owner: "me/repo".to_string(),
                     url: "https://example.invalid/repo".to_string(),
@@ -401,7 +404,7 @@ mod tests {
                 default_branch: Some("main".to_string()),
                 viewer_permission: Some(RepositoryPermission::Admin),
                 parent: None,
-            },
+            }),
             pages_site: false,
         }
     }

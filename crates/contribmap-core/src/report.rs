@@ -1620,7 +1620,7 @@ mod tests {
                 remote: Some(("origin".to_string(), REPO_URL.to_string())),
                 key: Some(repo_key()),
             },
-            repo: RepoInfo {
+            repo: Some(RepoInfo {
                 repo: RepoRef {
                     name_with_owner: REPO.to_string(),
                     url: REPO_URL.to_string(),
@@ -1631,7 +1631,7 @@ mod tests {
                 default_branch: Some("main".to_string()),
                 viewer_permission: None,
                 parent: None,
-            },
+            }),
             pages_site: false,
         }]
     }

@@ -501,7 +501,12 @@ function Projection({
                 {fitOf(model.holdout_fit)} holdout over {model.n_train} active days
             </p>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                {detail.projected.incomplete ? <Marker kind="incomplete" /> : null}
+                {/* A commit-only run has no GitHub layer, so "incomplete" would
+                    describe a failure that did not happen; the commit-only
+                    marker below says the true reason. */}
+                {detail.projected.incomplete && !detail.projected.commits_only ? (
+                    <Marker kind="incomplete" />
+                ) : null}
                 {detail.projected.commits_only ? <Marker kind="commits-only" /> : null}
                 {detail.projected.uncertain > 0 ? (
                     <span className="tabular-nums">

@@ -323,6 +323,23 @@ describe('the projection section', () => {
     })
 
     it('marks an incomplete projection', () => {
+        // A repository that could not be read in full, with a GitHub layer
+        // present: this is the case the incomplete marker exists for.
+        open({
+            detail: {
+                ...DETAIL,
+                projected: { ...DETAIL.projected, count: 14, incomplete: true },
+            },
+        })
+
+        expect(screen.getByText('incomplete')).toBeInTheDocument()
+        expect(screen.queryByText('commit-only')).toBeNull()
+    })
+
+    it('marks a commit-only projection, and does not blame a repository', () => {
+        // No GitHub layer at all: `incomplete` is true because nothing could be
+        // compared, but saying "incomplete" beside "commit-only" would describe
+        // a read that never failed.
         open({
             detail: {
                 ...DETAIL,
@@ -335,8 +352,8 @@ describe('the projection section', () => {
             },
         })
 
-        expect(screen.getByText('incomplete')).toBeInTheDocument()
         expect(screen.getByText('commit-only')).toBeInTheDocument()
+        expect(screen.queryByText('incomplete')).toBeNull()
     })
 })
 

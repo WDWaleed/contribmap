@@ -536,15 +536,20 @@ fn scan_states(scan: &ScanResult) -> BTreeMap<String, ScanCompleteness> {
 }
 
 /// The GitHub repository behind each key.
+///
+/// A clone matched without GitHub information contributes no entry: there is no
+/// repository to name, and inventing one would put a `RepoRef` in the report
+/// that no API returned.
 fn matched_index(matched: &[Matched]) -> BTreeMap<RepoKey, RepoRef> {
     matched
         .iter()
         .filter_map(|matched| {
+            let repo = matched.repo.as_ref()?;
             matched
                 .clone
                 .key
                 .as_ref()
-                .map(|key| (key.clone(), matched.repo.repo.clone()))
+                .map(|key| (key.clone(), repo.repo.clone()))
         })
         .collect()
 }
@@ -714,7 +719,7 @@ mod tests {
                 remote: None,
                 key: RepoKey::parse("me/one"),
             },
-            repo: crate::github::repos::RepoInfo {
+            repo: Some(crate::github::repos::RepoInfo {
                 repo: RepoRef {
                     name_with_owner: "me/one".to_string(),
                     url: String::new(),
@@ -725,7 +730,7 @@ mod tests {
                 default_branch: Some("main".to_string()),
                 viewer_permission: None,
                 parent: None,
-            },
+            }),
             pages_site: false,
         }]
     }

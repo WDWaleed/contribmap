@@ -151,7 +151,10 @@ pub fn run(
             "projected    {} · level {}  (provenance projection; uncertain {})",
             projected.count, projected.level, projected.uncertain
         );
-        if projected.incomplete {
+        // A commit-only run has no GitHub layer at all, so "could not be read in
+        // full" would describe a failure that did not happen; the line below
+        // says the true reason instead.
+        if projected.incomplete && !projected.commits_only {
             println!("             incomplete: a matched repository could not be read in full");
         }
         if projected.commits_only {

@@ -292,3 +292,95 @@ fn plan_refuses_a_day_that_is_not_a_text_day() {
         .failure()
         .stderr(predicate::str::contains("not a text day"));
 }
+
+#[test]
+fn a_local_only_run_counts_the_commits_it_finds() {
+    // Regression for `docs/issues.md` #2. `--source local` had no GitHub list to
+    // match clones against, `match_clones` put every clone in `unmatched_local`,
+    // and the scan read only `matched` — so the mode the GUI offers reported a
+    // complete scan of nothing. The scan must read every clone; what it loses
+    // without GitHub is the confirmed default branch, not the commits.
+    let dir = TempDir::new().expect("a temp dir");
+    let repo = contribmap_testkit::repo::TestRepo::new().expect("a fixture");
+    repo.commit_at(
+        "the commit a local run must find",
+        "2027-03-07T10:00:00+00:00",
+    )
+    .expect("a commit");
+
+    std::fs::write(dir.path().join("plan.txt"), "2027-03-07  Sun  T\n").expect("a plan");
+    // The walk starts *inside* a root, so the root is the folder that holds the
+    // clone, not the clone itself.
+    let root = repo
+        .path()
+        .parent()
+        .expect("a parent")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    let config = dir.path().join("contribmap.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "source = \"local\"\nyear = 2027\ntarget_contributions = 12\nplan = \"plan.txt\"\n\n\
+             [local]\nroots = [\"{root}\"]\nemails = [\"{}\"]\nmax_depth = 2\n",
+            contribmap_testkit::repo::TEST_EMAIL
+        ),
+    )
+    .expect("a config");
+
+    contribmap(dir.path())
+        .args(["day", "2027-03-07", "--config"])
+        .arg(&config)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("the commit a local run must find"))
+        .stdout(predicate::str::contains("local ·"));
+}
+
+#[test]
+fn a_local_only_run_says_what_it_could_not_confirm() {
+    // The other half of the same fix: without GitHub there is no confirmed
+    // default branch and no confirmed ownership, so the commits are uncertain
+    // rather than presented as counted.
+    let dir = TempDir::new().expect("a temp dir");
+    let repo = contribmap_testkit::repo::TestRepo::new().expect("a fixture");
+    repo.commit_at("a commit with no GitHub layer", "2027-03-07T10:00:00+00:00")
+        .expect("a commit");
+
+    std::fs::write(dir.path().join("plan.txt"), "2027-03-07  Sun  T\n").expect("a plan");
+    // The walk starts *inside* a root, so the root is the folder that holds the
+    // clone, not the clone itself.
+    let root = repo
+        .path()
+        .parent()
+        .expect("a parent")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    let config = dir.path().join("contribmap.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "source = \"local\"\nyear = 2027\ntarget_contributions = 12\nplan = \"plan.txt\"\n\n\
+             [local]\nroots = [\"{root}\"]\nemails = [\"{}\"]\nmax_depth = 2\n",
+            contribmap_testkit::repo::TEST_EMAIL
+        ),
+    )
+    .expect("a config");
+
+    contribmap(dir.path())
+        .args(["day", "2027-03-07", "--config"])
+        .arg(&config)
+        .assert()
+        .success()
+        // The commit is listed, and its eligibility says why it cannot be
+        // counted: no GitHub layer means no confirmed relationship.
+        .stdout(predicate::str::contains("a commit with no GitHub layer"))
+        .stdout(predicate::str::contains(
+            "uncertain(unmatched,default_branch,relationship)",
+        ))
+        .stdout(predicate::str::contains("commit-only"))
+        // Nothing failed to read: a commit-only run must not blame a repository.
+        .stdout(predicate::str::contains("could not be read in full").not());
+}
