@@ -14,6 +14,10 @@
  * Marking is likewise never colour alone: a text day is ringed, a day the plan
  * has lost or is about to lose is ringed in a different stroke, and a future day
  * carries a corner dot.
+ *
+ * The graph is the hero of the page (style_guide.md §6.6): a padded card with a
+ * header row (title, meta, legend), 14px cells with 3px gaps, a hover lift and
+ * an accent focus ring drawn over the focused cell.
  */
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
@@ -26,13 +30,14 @@ import { colourOf, rampFor } from '../lib/palette'
 import type { Palette } from '../lib/palette'
 import type { Theme } from '../theme'
 import type { ViewMode } from '../lib/view'
+import { SectionHeader } from './ui/SectionHeader'
 
 /** One cell's geometry, in user units. */
-const CELL = 12
+const CELL = 14
 const GAP = 3
 const STEP = CELL + GAP
-const LEFT = 30
-const TOP = 18
+const LEFT = 34
+const TOP = 22
 
 /** Strokes for the two states that must not be missed. */
 const LOST = '#f85149'
@@ -188,6 +193,9 @@ export function Graph({
     const [focused, setFocused] = useState(
         () => report.days.find((day) => day.role === 'text')?.date ?? dates[0] ?? '',
     )
+    // Whether the graph itself holds focus, so the accent ring is only drawn
+    // while the keyboard is actually inside the grid.
+    const [hasFocus, setHasFocus] = useState(false)
     const wantFocus = useRef(false)
     const svgRef = useRef<SVGSVGElement | null>(null)
 
@@ -214,6 +222,14 @@ export function Graph({
         }),
         [byDate],
     )
+
+    /** The cell the accent focus ring is drawn around, when the graph has focus. */
+    const ring = useMemo(() => {
+        if (!hasFocus || !byDate.has(focused)) {
+            return null
+        }
+        return cellOf(focused, report.grid)
+    }, [hasFocus, focused, byDate, report.grid])
 
     /** Moves the roving cursor, if the destination is inside the year. */
     function moveTo(date: string) {
@@ -254,27 +270,39 @@ export function Graph({
     }
 
     return (
-        <figure className="m-0 flex flex-col gap-2">
+        <figure className="m-0 flex flex-col gap-4 rounded-card border border-edge bg-surface p-5 shadow-card sm:p-6">
             <figcaption className="sr-only">
                 Contribution graph for {String(report.year)}: {String(report.days.length)} days,
                 counted cells painted from GitHub&rsquo;s level in this theme&rsquo;s palette,
                 projected cells hatched.
             </figcaption>
+            <SectionHeader
+                as="h2"
+                title="The year"
+                meta={`${String(report.days.length)} days · ${mode} view`}
+                action={<Legend palette={ramp} mode={mode} />}
+            />
             <div className="overflow-x-auto">
                 <svg
                     ref={svgRef}
                     viewBox={`0 0 ${String(width)} ${String(height)}`}
-                    className="min-w-[640px]"
+                    className="block h-auto w-full min-w-[720px]"
                     role="group"
                     aria-label="Contribution graph"
+                    onFocus={() => {
+                        setHasFocus(true)
+                    }}
+                    onBlur={() => {
+                        setHasFocus(false)
+                    }}
                 >
                     {labels.map((label) => (
                         <text
                             key={`${label.label}-${String(label.column)}`}
                             x={LEFT + label.column * STEP}
-                            y={TOP - 6}
+                            y={TOP - 8}
                             className="fill-muted"
-                            fontSize={9}
+                            fontSize={11}
                         >
                             {label.label}
                         </text>
@@ -283,9 +311,9 @@ export function Graph({
                         <text
                             key={weekday.label}
                             x={0}
-                            y={TOP + weekday.row * STEP + CELL - 2}
+                            y={TOP + weekday.row * STEP + CELL - 3}
                             className="fill-muted"
-                            fontSize={9}
+                            fontSize={11}
                         >
                             {weekday.label}
                         </text>
@@ -315,7 +343,7 @@ export function Graph({
                                 onKeyDown={(event) => {
                                     onKeyDown(event, day.date)
                                 }}
-                                className="cursor-pointer focus:outline-none focus-visible:opacity-100"
+                                className="cursor-pointer outline-none transition-opacity duration-150 hover:opacity-90"
                             >
                                 <title>{label}</title>
                                 <rect
@@ -323,7 +351,7 @@ export function Graph({
                                     y={y}
                                     width={CELL}
                                     height={CELL}
-                                    rx={2}
+                                    rx={3}
                                     fill={paint.fill}
                                     stroke={stroke?.color}
                                     strokeWidth={stroke ? 2 : 0}
@@ -332,9 +360,9 @@ export function Graph({
                                 {paint.hatched ? (
                                     <path
                                         data-hatch="true"
-                                        d={`M ${String(x + 1)} ${String(y + 9)} l 8 -8 M ${String(x + 3)} ${String(y + 11)} l 8 -8`}
+                                        d={`M ${String(x + 1)} ${String(y + 11)} l 10 -10 M ${String(x + 3)} ${String(y + 13)} l 10 -10`}
                                         stroke={inkOn(paint.fill)}
-                                        strokeWidth={1.2}
+                                        strokeWidth={1.3}
                                         opacity={0.75}
                                         fill="none"
                                         pointerEvents="none"
@@ -343,9 +371,9 @@ export function Graph({
                                 {future ? (
                                     <circle
                                         data-future="true"
-                                        cx={x + CELL - 2.5}
-                                        cy={y + 2.5}
-                                        r={1.5}
+                                        cx={x + CELL - 3}
+                                        cy={y + 3}
+                                        r={1.6}
                                         fill={inkOn(paint.fill)}
                                         pointerEvents="none"
                                     />
@@ -353,9 +381,9 @@ export function Graph({
                                 {showLetters && day.role === 'text' ? (
                                     <text
                                         x={x + CELL / 2}
-                                        y={y + CELL - 3}
+                                        y={y + CELL - 3.5}
                                         textAnchor="middle"
-                                        fontSize={9}
+                                        fontSize={10}
                                         fontWeight={600}
                                         fill={inkOn(paint.fill)}
                                         pointerEvents="none"
@@ -366,9 +394,9 @@ export function Graph({
                                 {paint.glyph !== undefined ? (
                                     <text
                                         x={x + CELL / 2}
-                                        y={y + CELL - 3}
+                                        y={y + CELL - 3.5}
                                         textAnchor="middle"
-                                        fontSize={10}
+                                        fontSize={11}
                                         fill="var(--ink)"
                                         pointerEvents="none"
                                     >
@@ -378,9 +406,22 @@ export function Graph({
                             </g>
                         )
                     })}
+                    {ring === null ? null : (
+                        <rect
+                            data-focus-ring="true"
+                            x={LEFT + ring.column * STEP - 2}
+                            y={TOP + ring.row * STEP - 2}
+                            width={CELL + 4}
+                            height={CELL + 4}
+                            rx={4}
+                            fill="none"
+                            stroke="var(--accent)"
+                            strokeWidth={2}
+                            pointerEvents="none"
+                        />
+                    )}
                 </svg>
             </div>
-            <Legend palette={ramp} mode={mode} />
         </figure>
     )
 }
@@ -389,27 +430,27 @@ export function Graph({
 function Legend({ palette, mode }: { palette: Palette; mode: ViewMode }) {
     const keys: (keyof Palette)[] = ['l0', 'l1', 'l2', 'l3', 'l4']
     return (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted">
             <span className="flex items-center gap-1">
                 Less
                 {keys.map((key) => (
                     <span
                         key={key}
                         aria-hidden="true"
-                        className="size-3 rounded-sm"
+                        className="size-3.5 rounded-[3px]"
                         style={{ backgroundColor: palette[key] }}
                     />
                 ))}
                 More
             </span>
             {mode === 'projected' ? (
-                <span className="flex items-center gap-1">
-                    <svg width={12} height={12} aria-hidden="true">
-                        <rect width={12} height={12} rx={2} fill={palette.l3} />
+                <span className="flex items-center gap-1.5">
+                    <svg width={14} height={14} aria-hidden="true">
+                        <rect width={14} height={14} rx={3} fill={palette.l3} />
                         <path
-                            d="M 1 9 l 8 -8 M 3 11 l 8 -8"
+                            d="M 1 11 l 10 -10 M 3 13 l 10 -10"
                             stroke={inkOn(palette.l3)}
-                            strokeWidth={1.2}
+                            strokeWidth={1.3}
                             opacity={0.75}
                             fill="none"
                         />
@@ -420,24 +461,24 @@ function Legend({ palette, mode }: { palette: Palette; mode: ViewMode }) {
             {mode === 'diff' ? (
                 <span className="flex items-center gap-2">
                     <span>
-                        <strong>!</strong> short
+                        <strong className="text-ink-2">!</strong> short
                     </span>
                     <span>
-                        <strong>+</strong> stray
+                        <strong className="text-ink-2">+</strong> stray
                     </span>
                     <span>
-                        <strong>~</strong> mismatch
+                        <strong className="text-ink-2">~</strong> mismatch
                     </span>
                 </span>
             ) : null}
-            <span className="flex items-center gap-1">
-                <svg width={12} height={12} aria-hidden="true">
+            <span className="flex items-center gap-1.5">
+                <svg width={14} height={14} aria-hidden="true">
                     <rect
                         x={1}
                         y={1}
-                        width={10}
-                        height={10}
-                        rx={2}
+                        width={12}
+                        height={12}
+                        rx={3}
                         fill={palette.l2}
                         stroke="var(--ink)"
                         strokeWidth={2}

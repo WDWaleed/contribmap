@@ -33,9 +33,9 @@ const PALETTE: EffectiveConfig['palette'] = {
 }
 
 /** Geometry constants the component uses, repeated so a change is visible here. */
-const LEFT = 30
-const TOP = 18
-const STEP = 15
+const LEFT = 34
+const TOP = 22
+const STEP = 17
 
 function draw(overrides: Partial<Parameters<typeof Graph>[0]> = {}) {
     return render(
@@ -203,6 +203,19 @@ describe('the year graph', () => {
 })
 
 describe('keyboard navigation', () => {
+    it('draws an accent ring around the focused cell while the graph has focus', () => {
+        const { container } = draw()
+        expect(container.querySelector('[data-focus-ring]')).toBeNull()
+
+        fireEvent.focus(cell(container, '2027-01-03'))
+        const ring = container.querySelector('[data-focus-ring]')
+        expect(ring).not.toBeNull()
+        expect(ring?.getAttribute('stroke')).toBe('var(--accent)')
+
+        fireEvent.blur(cell(container, '2027-01-03'))
+        expect(container.querySelector('[data-focus-ring]')).toBeNull()
+    })
+
     it('starts on the first text day', () => {
         const { container } = draw()
         expect(cell(container, '2027-01-03').getAttribute('tabindex')).toBe('0')
