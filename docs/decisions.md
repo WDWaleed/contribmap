@@ -809,3 +809,25 @@ than the first, and that loading an entry asks it nothing at all.
 **`v0.2.0` is dated 2026-12-11** because every commit in M2 carries that date at
 the owner's request. The heading matches the commits it describes rather than the
 wall clock.
+
+### 2026-12-11 — What "non-test code" means to the network check
+
+The network-surface check started failing on 25 URL literals, all of them either
+in a `#[cfg(test)]` module or in a doc comment. The check was right and the new
+code was wrong: it had only ever been taught that `tests/` is test code, and every
+module until M1 happened to have no URL in its tests.
+
+**Two exclusions, each sound rather than convenient:**
+
+- **A file is scanned only up to its `#[cfg(test)] mod`.** A test module is
+  compiled out of the shipped binary, so a URL in one cannot reach a socket. The
+  rule deliberately fires on a *module* and not on any `#[cfg(test)]` item: a
+  test helper in the middle of a file must not hide the code after it.
+- **Comment-only lines are skipped.** `/// Accepts https://github.com/o/r` is
+  documentation, and a comment cannot open a connection.
+
+**The self-test now proves both, and proves the limit of the second.** Its fixture
+carries a plain violation, a violation inside a test module, one inside a comment,
+and one *after* a `#[cfg(test)]` helper; it requires exactly two violations, the
+plain one and the one after the helper. A scanner that cannot fail is worse than no
+scanner, and a scanner that can be silenced by adding a helper is worse still.

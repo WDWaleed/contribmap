@@ -8,6 +8,13 @@
 #   3. No URL literal in non-test code names a host other than api.github.com,
 #      127.0.0.1 or localhost.
 #
+# "Non-test" means three things, each for a reason that holds:
+#   * files under a `tests/` directory are integration tests;
+#   * a file is scanned only up to its `#[cfg(test)] mod`, because a test module
+#     is compiled out of the shipped binary — and only up to a *module*, so a
+#     `#[cfg(test)]` helper in the middle of a file does not hide what follows;
+#   * comment-only lines are skipped: a comment cannot open a socket.
+#
 # Run with `--self-test` to prove the third check actually rejects a violation;
 # a scanner that cannot fail is worse than no scanner.
 #
@@ -38,9 +45,22 @@ note() {
 # --- check 3, as a function so the self-test can exercise it -----------------
 scan_hosts() {
     local root=$1
-    grep -rInE 'https?://[A-Za-z0-9._-]+' "$root" \
-        --include='*.rs' --include='*.toml' 2>/dev/null |
-        grep -v '/tests/' |
+    find "$root" -type f \( -name '*.rs' -o -name '*.toml' \) -not -path '*/tests/*' -print0 2>/dev/null |
+        while IFS= read -r -d '' file; do
+            awk -v file="$file" '
+                # The test module: everything from here on is compiled out.
+                armed {
+                    if ($0 ~ /^[[:space:]]*#\[/) { next }
+                    if ($0 ~ /^[[:space:]]*mod[[:space:]]/) { exit }
+                    armed = 0
+                }
+                /^[[:space:]]*#\[cfg\(test\)\][[:space:]]*$/ { armed = 1; next }
+                # A comment cannot make a request.
+                /^[[:space:]]*(\/\/|\/\*|\*)/ { next }
+                { print file ":" FNR ":" $0 }
+            ' "$file"
+        done |
+        grep -E 'https?://[A-Za-z0-9._-]+' |
         grep -v 'network-surface: allow' |
         while IFS= read -r line; do
             host=$(printf '%s' "$line" | grep -oE 'https?://[A-Za-z0-9._-]+' | sed -E 's#^https?://##')
@@ -61,22 +81,46 @@ if [ "${1:-}" = "--self-test" ]; then
     printf 'const BAD: &str = "https://example.com/steal";\n' >"$root/denied.rs"
     printf 'const BAD: &str = "https://example.com/steal";\n' >"$root/tests/test_code.rs"
 
+    # A comment cannot make a request.
+    printf '/// Accepts https://example.com/forms like this one.\n' >"$root/comment.rs"
+
+    # A test module is compiled out of the shipped binary.
+    printf '#[cfg(test)]\nmod tests {\n    const BAD: &str = "https://example.com/steal";\n}\n' \
+        >"$root/test_module.rs"
+
+    # But a `#[cfg(test)]` *helper* must not hide the code that follows it.
+    printf '#[cfg(test)]\nfn helper() {}\nconst BAD: &str = "https://example.com/steal";\n' \
+        >"$root/test_helper.rs"
+
     hits=$(scan_hosts "$root" || true)
     rm -rf "$root"
 
-    if [ "$(printf '%s\n' "$hits" | grep -c VIOLATION || true)" != "1" ]; then
-        echo "self-test FAILED: expected exactly one violation (the denied host, not the allowed one and not test code)" >&2
+    if [ "$(printf '%s\n' "$hits" | grep -c VIOLATION || true)" != "2" ]; then
+        echo "self-test FAILED: expected exactly two violations (a plain one and one after a test helper)" >&2
         echo "$hits" >&2
         exit 1
     fi
     case "$hits" in
         *denied.rs*) ;;
         *)
-            echo "self-test FAILED: the violation was not the file it should have been" >&2
+            echo "self-test FAILED: the plain violation was not reported" >&2
             exit 1
             ;;
     esac
-    echo "self-test passed: the scanner flags a foreign host, ignores the allowed host and ignores test code"
+    case "$hits" in
+        *test_helper.rs*) ;;
+        *)
+            echo "self-test FAILED: a test helper hid the code after it" >&2
+            exit 1
+            ;;
+    esac
+    case "$hits" in
+        *comment.rs* | *test_module.rs* | *tests/test_code.rs*)
+            echo "self-test FAILED: a comment or test code was reported" >&2
+            exit 1
+            ;;
+    esac
+    echo "self-test passed: foreign hosts are caught, comments and test code are not, and a test helper hides nothing"
     exit 0
 fi
 
