@@ -248,7 +248,6 @@ fn every_relative_link_in_the_book_resolves() {
                 };
                 // A title after whitespace is not part of the path.
                 let target = after[..end]
-                    .trim()
                     .split_whitespace()
                     .next()
                     .unwrap_or("")
