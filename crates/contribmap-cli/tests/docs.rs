@@ -19,6 +19,10 @@ use tempfile::TempDir;
 /// The user-facing documents whose examples are run.
 const DOCS: &[&str] = &[
     "README.md",
+    "docs/site/src/introduction.md",
+    "docs/site/src/getting-started/install.md",
+    "docs/site/src/getting-started/quick-start.md",
+    "docs/site/src/getting-started/first-plan.md",
     "docs/site/src/reference/configuration.md",
     "docs/site/src/guides/web-interface.md",
     "docs/site/src/faq.md",
@@ -86,9 +90,11 @@ fn fixture(dir: &Path) -> PathBuf {
     git(&["add", "a.txt"]);
     git(&["commit", "-q", "-m", "one"]);
 
+    // The five Sundays of January 2027: the worked plan on the "Your first
+    // plan" page, so that page's outputs are what this fixture prints.
     std::fs::write(
         dir.join("plan.txt"),
-        "2027-01-03  Sun  T\n2027-01-10  Sun  T\n2027-01-24  Sun  T\n",
+        "2027-01-03  Sun  T\n2027-01-10  Sun  T\n2027-01-17  Sun  T\n2027-01-24  Sun  T\n2027-01-31  Sun  T\n",
     )
     .expect("a plan");
     let root = dir.display().to_string().replace('\\', "/");
