@@ -11,6 +11,13 @@ pub mod repos;
 pub mod types;
 pub mod verify;
 
+/// GitHub responses that are not the happy path (M8.1).
+///
+/// Test-only: it exists to hold the cases that need the fake client, which is
+/// crate-private, and it is where a new "GitHub did something odd" test goes.
+#[cfg(test)]
+mod edge_cases;
+
 pub use auth::{redact_token, Gh, ProcessGh, Secret, Token, TokenKind};
 pub use calendar::{fetch as fetch_calendar, MAX_SPAN_DAYS};
 pub use client::{Client, Response, Viewer};
