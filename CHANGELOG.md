@@ -7,7 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-11
+## [0.3.0] - 2027-01-10
+
+The plan, the levels and the projection: what the year is meant to look like,
+what GitHub's own levels imply about it, and what the clones add to a day GitHub
+has not counted yet. Every projected number says that it is one.
+
+### Added
+
+- Plan import from a CSV of dates and roles, or a plain list of days, giving each
+  date a text role with its glyph, a background role with its planned level, or no
+  role at all, together with the daily target. Days the plan does not mention are
+  still reported, so activity outside the plan stays visible rather than being
+  silently dropped.
+- Projection of every day over GitHub's actual calendar: the actual count where
+  GitHub has one, plus the local commits it has not reflected — unpushed commits,
+  commits reachable only from other branches, and commits dated after today — each
+  included only when the run asked for it, and each labelled as a projection
+  rather than as an actual figure.
+- An active-day-quartile level model, calibrated against GitHub's real levels with
+  the train/holdout split fixed before any model is scored, reporting an in-sample
+  historical fit and a separate holdout fit with the number of days each was
+  measured on. Exactly one population entry exists per calendar date, so a level is
+  never computed from a population that disagrees with the calendar.
+- Like-for-like reconciliation of each repository and day, keeping the local and
+  API counts beside the difference instead of replacing them, and listing the
+  blockers when the two may not be compared at all. One repository's surplus is
+  never netted against another's shortfall, and the three totals — calendar,
+  attributed commits, and the part no repository explains — stay separate.
+- Projections flagged `uncertain` when another admissible rule would have decided
+  differently, and `incomplete` when a matched repository could not be read in
+  full, so a lower bound is never presented as a count.
+- A provenance class for every numeric field of the report JSON — `github`,
+  `local`, `projection`, `derived`, `config` or `meta` — carried by a wrapper for
+  every summary statistic and by a registry for the rest, with a contract test
+  that fails on an unclassified number and on a registry entry that matches
+  nothing.
+- Text-day statuses (`met`, `short`, `overshoot`, `upcoming`, `missing`), level
+  statuses, and the warnings that follow from them, including
+  `breakdown_incomplete`, `scan_incomplete`, `projection_extrapolated`,
+  `projection_unreliable` and `eligibility_uncertain`. Every warning records which
+  layers it depends on and whether those layers were degraded, so an answer that
+  rests on stale data or an incomplete scan is reported as unknown rather than as
+  a pass or a failure.
+- Report JSON at `schema_version` 1 — the year report, the day detail and the
+  reconciliation — with the layers nested under `actual`, `local` and `projected`,
+  unknown figures absent rather than zero, and output byte-for-byte deterministic
+  for equal inputs.
+- The text-day queries: the commit-only repository distribution on text days with
+  the API's and the clone's counts side by side, the last commit of a day from the
+  local layer only, and the latest text day with contributions and the next one
+  that still needs them.
+- One redactor for every outgoing string class, replacing each registered term
+  with a stable salted pseudonym in its plain, percent-encoded and path-separator
+  forms, so two redacted reports can still be compared with each other.
+- Golden JSON for a deterministic fixture, compared byte for byte on every run,
+  and a leak test over a fixture of distinctive identifiers.
+
+## [0.2.0] - 2027-01-03
 
 The local layer: what the clones on disk contain, and what of it GitHub has not
 counted yet. Every local figure is labelled as local, and nothing here is ever
@@ -104,6 +161,7 @@ and two commands that let the user check the tool against their own profile.
   before it reaches the network, because a classic token would carry write
   access.
 
-[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/WDWaleed/contribmap/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/WDWaleed/contribmap/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/WDWaleed/contribmap/releases/tag/v0.1.0
