@@ -32,6 +32,8 @@ commit_dates_2027.txt
 docs/agent_commit_budget.md
 # The web UI overhaul plan and style guide: local notes for the `ui` branch.
 docs/ui_overhaul/
+# The documentation site plan: local notes for the `docs-site` branch.
+docs/docs_site/
 
 # --- Editors / OS -----------------------------------------------------------
 .idea/
