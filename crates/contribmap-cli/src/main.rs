@@ -101,6 +101,10 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
         Some(Command::Repos) => commands::repos::run(&cli.global, &loaded, today),
         Some(Command::Cache { command }) => commands::cache::run(&cli.global, command, today),
         Some(Command::Status) => commands::status::run(&cli.global, &loaded, today),
+        Some(Command::Day { date }) => commands::day::run(&cli.global, &loaded, today, *date),
+        Some(Command::TextDays) => commands::text_days::run(&cli.global, &loaded, today),
+        Some(Command::Distribution) => commands::distribution::run(&cli.global, &loaded, today),
+        Some(Command::Reconcile) => commands::reconcile::run(&cli.global, &loaded, today),
         Some(command) => Err(Failure::NotImplemented(command.name())),
         None => {
             // No subcommand is not an error; show what is available.

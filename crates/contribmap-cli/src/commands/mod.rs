@@ -7,9 +7,13 @@
 pub mod cache;
 pub mod calendar;
 pub mod context;
+pub mod day;
 pub mod discover;
+pub mod distribution;
 pub mod github;
 pub mod init;
+pub mod reconcile;
 pub mod repos;
 pub mod scan;
 pub mod status;
+pub mod text_days;

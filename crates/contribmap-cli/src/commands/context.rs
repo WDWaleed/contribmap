@@ -51,7 +51,6 @@ pub struct Run {
     /// The effective configuration.
     pub config: config::Config,
     /// The plan year.
-    #[allow(dead_code)] // read by the reporting commands from M4.2 onward
     pub year: i32,
     /// The plan.
     pub plan: Plan,
@@ -68,7 +67,6 @@ pub struct Run {
     /// What analysis concluded.
     pub analysis: Analysis,
     /// The like-for-like comparison.
-    #[allow(dead_code)] // read by the reporting commands from M4.3 onward
     pub reconciliation: Reconciliation,
     /// The calibration behind the projections, when there is a calendar.
     pub calibration: Option<Calibration>,
@@ -322,14 +320,12 @@ impl Run {
     }
 
     /// The year report.
-    #[allow(dead_code)] // used by `status` from M4.2 onward
     #[must_use]
     pub fn report(&self) -> YearReport {
         YearReport::build(&self.inputs())
     }
 
     /// The day view for a date.
-    #[allow(dead_code)] // used by `day` from M4.3 onward
     #[must_use]
     pub fn view(&self, date: NaiveDate) -> Option<&project::DayView> {
         self.views.days.get(&date)

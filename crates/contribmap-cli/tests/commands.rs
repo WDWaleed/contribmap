@@ -132,3 +132,29 @@ fn the_help_lists_the_commands_this_milestone_added() {
         );
     }
 }
+
+#[test]
+fn repos_refuses_a_local_only_run_rather_than_pretending() {
+    let dir = TempDir::new().expect("a temp dir");
+    let config = local_config(dir.path());
+
+    contribmap(dir.path())
+        .args(["repos", "--config"])
+        .arg(&config)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--source both or github"));
+}
+
+#[test]
+fn a_day_outside_the_plan_is_refused_with_a_way_forward() {
+    let dir = TempDir::new().expect("a temp dir");
+    let config = local_config(dir.path());
+
+    contribmap(dir.path())
+        .args(["day", "2030-06-01", "--config"])
+        .arg(&config)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("outside the"));
+}
