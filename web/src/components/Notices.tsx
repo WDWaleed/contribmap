@@ -6,10 +6,15 @@
  * clone). Neither is an error, and neither may be silently dropped — D6 says the
  * ignored bucket is listed with counts per repository, and the not-cloned list
  * is what stops "GitHub counted 30, I see 28" from being a mystery.
+ *
+ * U4 of the web UI overhaul: the two cards share the Card and SectionHeader
+ * primitives and the semantic tokens.
  */
 
 import type { YearReport } from '../api/types'
 import { ignoredEmail } from '../lib/panels'
+import { Card } from './ui/Card'
+import { SectionHeader } from './ui/SectionHeader'
 
 /** The lists, or nothing at all when both are empty. */
 export function Notices({ report }: { report: YearReport }) {
@@ -23,17 +28,9 @@ export function Notices({ report }: { report: YearReport }) {
     return (
         <div className="grid gap-3 sm:grid-cols-2">
             {ignored.length === 0 ? null : (
-                <section
-                    aria-labelledby="ignored-heading"
-                    className="rounded border border-edge bg-surface px-3 py-2"
-                >
-                    <h2
-                        id="ignored-heading"
-                        className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted"
-                    >
-                        Commits ignored by e-mail
-                    </h2>
-                    <p className="mb-2 text-xs text-muted">
+                <Card className="px-4 py-3">
+                    <SectionHeader id="ignored-heading" title="Commits ignored by e-mail" />
+                    <p className="mt-1 mb-2 text-xs text-muted">
                         Their author address is not one of the addresses you listed for this
                         account, so they are not counted. The scan totals{' '}
                         {String(ignored.reduce((sum, row) => sum + row.count, 0))}.
@@ -51,21 +48,16 @@ export function Notices({ report }: { report: YearReport }) {
                             </li>
                         ))}
                     </ul>
-                </section>
+                </Card>
             )}
 
             {notCloned.length === 0 ? null : (
-                <section
-                    aria-labelledby="not-cloned-heading"
-                    className="rounded border border-edge bg-surface px-3 py-2"
-                >
-                    <h2
+                <Card className="px-4 py-3">
+                    <SectionHeader
                         id="not-cloned-heading"
-                        className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted"
-                    >
-                        Repositories without a local clone
-                    </h2>
-                    <p className="mb-2 text-xs text-muted">
+                        title="Repositories without a local clone"
+                    />
+                    <p className="mt-1 mb-2 text-xs text-muted">
                         GitHub counts their commits; the local layer cannot see them, so they
                         are absent from every local and projected figure.
                     </p>
@@ -76,7 +68,7 @@ export function Notices({ report }: { report: YearReport }) {
                             </li>
                         ))}
                     </ul>
-                </section>
+                </Card>
             )}
         </div>
     )

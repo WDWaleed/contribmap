@@ -8,11 +8,16 @@
  *
  * The width is the report's own `share`, not a rescaled maximum, so the bars are
  * proportional to the total and to each other.
+ *
+ * U4 of the web UI overhaul (style_guide.md §6.10): rounded bars on a
+ * surface-2 track, the repository and share row, and API/local as small chips.
  */
 
 import type { YearReport } from '../api/types'
 import { distribution, distributionTotal } from '../lib/panels'
 import { StatValue } from './Badge'
+import { Card } from './ui/Card'
+import { SectionHeader } from './ui/SectionHeader'
 
 /** The panel. */
 export function Distribution({ report }: { report: YearReport }) {
@@ -21,30 +26,23 @@ export function Distribution({ report }: { report: YearReport }) {
 
     return (
         <section aria-labelledby="distribution-heading" className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-baseline gap-2">
-                <h2
-                    id="distribution-heading"
-                    className="text-sm font-semibold uppercase tracking-wide"
-                >
-                    Commit contributions on the text days
-                </h2>
-                <span className="text-xs text-muted">
-                    commit-only — issues, reviews and pull requests are not attributed to a
-                    repository
-                </span>
-            </div>
+            <SectionHeader
+                id="distribution-heading"
+                title="Commit contributions on the text days"
+                meta="commit-only — issues, reviews and pull requests are not attributed to a repository"
+            />
 
             {rows.length === 0 ? (
-                <p className="rounded border border-edge bg-surface px-3 py-2 text-sm text-muted">
+                <Card className="px-4 py-3 text-sm text-muted">
                     No commit contributions found on text days.
-                </p>
+                </Card>
             ) : (
-                <div className="rounded border border-edge bg-surface px-3 py-2">
-                    <ul className="flex flex-col gap-1.5 text-sm">
+                <Card className="px-4 py-3">
+                    <ul className="flex flex-col gap-2.5 text-sm">
                         {rows.map((row) => (
-                            <li key={row.repo} className="flex flex-col gap-1">
+                            <li key={row.repo} className="flex flex-col gap-1.5">
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <span className="min-w-0 break-words font-medium">
+                                    <span className="min-w-0 text-[13px] font-medium break-words">
                                         {row.repo}
                                     </span>
                                     <span className="flex shrink-0 items-baseline gap-3 text-xs">
@@ -57,15 +55,14 @@ export function Distribution({ report }: { report: YearReport }) {
                                     </span>
                                 </div>
                                 <div
-                                    className="h-2 w-full overflow-hidden rounded-sm bg-black/20"
+                                    className="h-2 w-full overflow-hidden rounded-full bg-surface-2"
                                     role="img"
                                     aria-label={`${row.repo}: ${String(row.record.commit_contributions.value)} commit contributions, ${row.percent} of the total`}
                                 >
                                     <div
-                                        className="h-full rounded-sm"
+                                        className="h-full rounded-full bg-l3"
                                         style={{
                                             width: `${String(row.width * 100)}%`,
-                                            backgroundColor: 'var(--l3)',
                                         }}
                                     />
                                 </div>
@@ -76,13 +73,19 @@ export function Distribution({ report }: { report: YearReport }) {
                                 row.record.local === undefined ? null : (
                                     <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
                                         {row.record.api === undefined ? null : (
-                                            <span className="flex items-center gap-1">
-                                                API <StatValue stat={row.record.api} />
+                                            <span className="flex items-center gap-1.5">
+                                                <span className="rounded border border-edge px-1 py-px text-[10px] tracking-wide uppercase">
+                                                    API
+                                                </span>
+                                                <StatValue stat={row.record.api} />
                                             </span>
                                         )}
                                         {row.record.local === undefined ? null : (
-                                            <span className="flex items-center gap-1">
-                                                local <StatValue stat={row.record.local} />
+                                            <span className="flex items-center gap-1.5">
+                                                <span className="rounded border border-edge px-1 py-px text-[10px] tracking-wide uppercase">
+                                                    local
+                                                </span>
+                                                <StatValue stat={row.record.local} />
                                             </span>
                                         )}
                                     </div>
@@ -90,13 +93,13 @@ export function Distribution({ report }: { report: YearReport }) {
                             </li>
                         ))}
                     </ul>
-                    <p className="mt-2 border-t border-edge pt-2 text-xs text-muted">
+                    <p className="mt-3 border-t border-edge pt-2 text-xs text-muted">
                         {String(total)} commit contributions across {String(rows.length)}{' '}
                         {rows.length === 1 ? 'repository' : 'repositories'}. The two layers are
                         shown side by side and never added together: a commit on the remote
                         default branch appears in both.
                     </p>
-                </div>
+                </Card>
             )}
         </section>
     )
