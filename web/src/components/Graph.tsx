@@ -14,9 +14,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import type { DayReport, EffectiveConfig, GhLevel, YearReport } from '../api/types'
+import type { DayReport, EffectiveConfig, YearReport } from '../api/types'
 import { inkOn } from '../lib/contrast'
 import { ROWS, WEEKDAYS, cellOf, monthLabels, shift } from '../lib/grid'
+import { LEVEL_INDEX, levelIndex } from '../lib/levels'
 import type { ViewMode } from '../lib/view'
 
 /** One cell's geometry, in user units. */
@@ -25,15 +26,6 @@ const GAP = 3
 const STEP = CELL + GAP
 const LEFT = 30
 const TOP = 18
-
-/** GitHub's level, as the 0–4 index the palette uses. */
-const LEVEL_INDEX: Record<GhLevel, number> = {
-    NONE: 0,
-    FIRST_QUARTILE: 1,
-    SECOND_QUARTILE: 2,
-    THIRD_QUARTILE: 3,
-    FOURTH_QUARTILE: 4,
-}
 
 /** Strokes for the two states that must not be missed. */
 const LOST = '#f85149'
@@ -59,8 +51,7 @@ interface Paint {
 
 /** The palette entry for a level. */
 function levelKey(level: number): keyof EffectiveConfig['palette'] {
-    const clamped = Math.min(4, Math.max(0, Math.round(level)))
-    return `l${String(clamped)}` as keyof EffectiveConfig['palette']
+    return `l${String(levelIndex(level))}` as keyof EffectiveConfig['palette']
 }
 
 /** `diff` mode's three marks, as the command line draws them. */

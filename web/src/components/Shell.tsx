@@ -6,13 +6,21 @@
  * badge is part of the component that prints it, not a decision made here.
  */
 
-import type { EffectiveConfig, Health, YearReport } from '../api/types'
+import type { DayDetail, EffectiveConfig, Health, YearReport } from '../api/types'
 import { notesOf } from '../lib/notes'
 import type { ViewState } from '../lib/view'
 import { DataAgeBadge, Marker, ProjectedBadge, StatValue } from './Badge'
 import { Controls } from './Controls'
+import { DayDrawer } from './DayDrawer'
 import { Graph } from './Graph'
 import { Notice } from './Notice'
+
+/** What the drawer is doing, if it is open at all. */
+export type DayState =
+    | { kind: 'closed' }
+    | { kind: 'loading'; date: string }
+    | { kind: 'ready'; date: string; detail: DayDetail }
+    | { kind: 'failed'; date: string; message: string }
 
 /** What the shell renders. */
 export interface ShellProps {
@@ -25,13 +33,14 @@ export interface ShellProps {
     rescanning: boolean
     /** The last refusal or failure, shown above the controls. */
     notice: string | null
-    /** The day the reader last picked, if any. */
-    selected: string | null
+    /** The day detail, open or closed. */
+    day: DayState
     onToggleTheme: () => void
     onViewChange: (next: ViewState) => void
     onRefresh: () => void
     onRescan: () => void
     onOpenDay: (date: string) => void
+    onCloseDay: () => void
 }
 
 /** The shell. */
@@ -44,12 +53,13 @@ export function Shell({
     refreshing,
     rescanning,
     notice,
-    selected,
+    day,
     onToggleTheme,
     onViewChange,
     onRefresh,
     onRescan,
     onOpenDay,
+    onCloseDay,
 }: ShellProps) {
     const notes = notesOf(report, health)
     const next = report.summary.next_text_day_needing_contributions
@@ -107,13 +117,22 @@ export function Shell({
                 onOpenDay={onOpenDay}
             />
 
-            <p className="text-sm text-muted" aria-live="polite">
-                {selected === null ? (
-                    'Pick a day to see what it contains.'
-                ) : (
-                    <SelectedDay report={report} date={selected} />
-                )}
+            <p className="text-sm text-muted">
+                {day.kind === 'closed' ? 'Pick a day to see what it contains.' : null}
             </p>
+
+            {day.kind === 'closed' ? null : (
+                <DayDrawer
+                    key={day.date}
+                    date={day.date}
+                    entry={report.days.find((entry) => entry.date === day.date)}
+                    detail={day.kind === 'ready' ? day.detail : null}
+                    loading={day.kind === 'loading'}
+                    error={day.kind === 'failed' ? day.message : null}
+                    model={report.model}
+                    onClose={onCloseDay}
+                />
+            )}
 
             <section aria-label="Progress" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Figure
@@ -149,22 +168,6 @@ export function Shell({
                 {config.redact ? <span>redacted</span> : null}
             </footer>
         </div>
-    )
-}
-
-/** The one line about a picked day, until the drawer arrives. */
-function SelectedDay({ report, date }: { report: YearReport; date: string }) {
-    const day = report.days.find((entry) => entry.date === date)
-    if (day === undefined) {
-        return <>{date} is not part of this year.</>
-    }
-    const counted = day.actual?.count ?? 0
-    return (
-        <>
-            <span className="font-medium text-ink">{date}</span> — {String(counted)}{' '}
-            contributions (GitHub) · {String(day.projected.count)} projected ·{' '}
-            {day.role === 'text' ? `text day ${day.target_status ?? 'not yet due'}` : day.role}
-        </>
     )
 }
 

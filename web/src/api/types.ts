@@ -25,6 +25,9 @@ export interface Stat<T> {
 export type GhLevel =
     'NONE' | 'FIRST_QUARTILE' | 'SECOND_QUARTILE' | 'THIRD_QUARTILE' | 'FOURTH_QUARTILE'
 
+/** What the plan says a day is. */
+export type DayRole = 'text' | 'background' | 'unplanned'
+
 /** GitHub's day, copied rather than recomputed. */
 export interface ActualDay {
     count: number
@@ -58,7 +61,7 @@ export interface Projected {
 /** One day of the year. */
 export interface DayReport {
     date: string
-    role: 'text' | 'background' | 'unplanned'
+    role: DayRole
     actual?: ActualDay
     api_commits?: number
     not_itemised?: number
@@ -165,43 +168,67 @@ export interface LocalScanReport {
     walk_errors: string[]
 }
 
+/** Where a commit stands relative to the remote. */
+export type CommitState = 'on_remote_default_branch' | 'unpushed' | 'pending'
+
+/** Whether a commit may count towards a projection (D9). */
+export type Eligibility = 'eligible' | 'ineligible' | 'uncertain'
+
+/** One commit, as the day drawer shows it. */
+export interface LocalCommit {
+    sha: string
+    authored_at: string
+    subject: string
+    source_ref: string
+    state: CommitState
+    eligibility: Eligibility
+    /** Why it counts, or why it does not: the evidence, never a guess. */
+    eligibility_reasons: string[]
+    future: boolean
+    is_merge: boolean
+}
+
+/** One repository's commits on a day. */
+export interface LocalRepo {
+    repo: string
+    commits: LocalCommit[]
+}
+
+/**
+ * One repository and one day, compared like for like.
+ *
+ * Shared by the day detail and `/api/reconcile` because it is the same record:
+ * the detail keeps this day's entries, so the two views cannot disagree.
+ */
+export interface RepoDay {
+    repo: string
+    date: string
+    local_on_default: Stat<number>
+    api_commits?: Stat<number>
+    raw_delta?: Stat<number>
+    comparable: boolean
+    blockers: string[]
+    scan: string
+    class: 'equal' | 'local_higher' | 'api_higher' | 'unknown'
+    reason_hint: string[]
+}
+
 /** One day in full. */
 export interface DayDetail {
     schema_version: number
     date: string
-    role: 'text' | 'background' | 'unplanned'
+    role: DayRole
     actual?: ActualDay
     api_commits?: number
     not_itemised?: number
     repos_api: { repo: string; commit_count: number }[]
     local: {
         last_commit?: { repo: string; authored_at: string; sha: string }
-        repos: {
-            repo: string
-            commits: {
-                sha: string
-                authored_at: string
-                subject: string
-                source_ref: string
-                state: 'on_remote_default_branch' | 'unpushed' | 'pending'
-                eligibility: string
-                future: boolean
-                is_merge: boolean
-            }[]
-        }[]
+        repos: LocalRepo[]
     }
     projected: Projected
     reconciliation: {
-        repos: {
-            repo: string
-            local_on_default: number
-            api_commits?: number
-            raw_delta?: number
-            comparable: boolean
-            blockers: string[]
-            class: string
-            reason_hint: string[]
-        }[]
+        repos: RepoDay[]
         day_class: string
     }
 }
@@ -224,18 +251,7 @@ export interface Reconciliation {
         offset_days_counted: Stat<number>
         utc_days_counted: Stat<number>
     }
-    repos: {
-        repo: string
-        date: string
-        local_on_default: Stat<number>
-        api_commits: Stat<number>
-        raw_delta: Stat<number>
-        comparable: boolean
-        blockers: string[]
-        scan: string
-        class: string
-        reason_hint: string[]
-    }[]
+    repos: RepoDay[]
     note?: string
 }
 

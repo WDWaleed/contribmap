@@ -19,7 +19,15 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { SCHEMA_VERSION, SchemaVersionError, assertKeys, assertSchemaVersion } from './contract'
-import type { DayDetail, Reconciliation, SummaryReport, YearReport } from './types'
+import type {
+    DayDetail,
+    LocalCommit,
+    LocalRepo,
+    Reconciliation,
+    RepoDay,
+    SummaryReport,
+    YearReport,
+} from './types'
 
 /**
  * A golden, parsed.
@@ -105,6 +113,71 @@ const DAY_KEYS = [
 
 const DAY_REQUIRED = ['date', 'role', 'local', 'projected', 'level_status', 'warnings'] as const
 
+// --- the day detail --------------------------------------------------------
+
+const COMMIT_KEYS = [
+    'sha',
+    'authored_at',
+    'subject',
+    'source_ref',
+    'state',
+    'eligibility',
+    'eligibility_reasons',
+    'future',
+    'is_merge',
+] as const
+
+type CommitKey = (typeof COMMIT_KEYS)[number]
+const COMMIT_LIST_IS_COMPLETE: Exclude<keyof LocalCommit, CommitKey> extends never ? true : never =
+    true
+const COMMIT_LIST_IS_KNOWN: Exclude<CommitKey, keyof LocalCommit> extends never ? true : never = true
+
+const LOCAL_REPO_KEYS = ['repo', 'commits'] as const
+
+type LocalRepoKey = (typeof LOCAL_REPO_KEYS)[number]
+const LOCAL_REPO_LIST_IS_COMPLETE: Exclude<keyof LocalRepo, LocalRepoKey> extends never
+    ? true
+    : never = true
+const LOCAL_REPO_LIST_IS_KNOWN: Exclude<LocalRepoKey, keyof LocalRepo> extends never
+    ? true
+    : never = true
+
+/**
+ * One repository-day.
+ *
+ * Pinned in full because the day drawer reads every field: an `api_commits` that
+ * became a plain number, or a `class` that gained a value, would render as
+ * "unknown" at best and as a wrong comparison at worst.
+ */
+const REPO_DAY_KEYS = [
+    'repo',
+    'date',
+    'local_on_default',
+    'api_commits',
+    'raw_delta',
+    'comparable',
+    'blockers',
+    'scan',
+    'class',
+    'reason_hint',
+] as const
+
+const REPO_DAY_REQUIRED = [
+    'repo',
+    'date',
+    'local_on_default',
+    'comparable',
+    'blockers',
+    'scan',
+    'class',
+    'reason_hint',
+] as const
+
+type RepoDayKey = (typeof REPO_DAY_KEYS)[number]
+const REPO_DAY_LIST_IS_COMPLETE: Exclude<keyof RepoDay, RepoDayKey> extends never ? true : never =
+    true
+const REPO_DAY_LIST_IS_KNOWN: Exclude<RepoDayKey, keyof RepoDay> extends never ? true : never = true
+
 // --- the tests -------------------------------------------------------------
 
 describe('the year report', () => {
@@ -184,6 +257,38 @@ describe('the day detail', () => {
             ],
         )
     })
+
+    it('carries commits this build can read', () => {
+        const detail = golden('day_detail.json') as DayDetail
+        expect(detail.local.repos.length).toBeGreaterThan(0)
+        for (const repo of detail.local.repos) {
+            assertKeys(`day_detail.json repo ${repo.repo}`, repo, LOCAL_REPO_KEYS)
+            for (const commit of repo.commits) {
+                assertKeys(`day_detail.json commit ${commit.sha}`, commit, COMMIT_KEYS)
+                expect(['on_remote_default_branch', 'unpushed', 'pending']).toContain(commit.state)
+                expect(['eligible', 'ineligible', 'uncertain']).toContain(commit.eligibility)
+                expect(Array.isArray(commit.eligibility_reasons)).toBe(true)
+            }
+        }
+    })
+
+    it('compares a repository-day the way the year view does', () => {
+        // The same record in both documents: if one grew a field and the other
+        // did not, the drawer and `/api/reconcile` would disagree.
+        const detail = golden('day_detail.json') as DayDetail
+        for (const entry of detail.reconciliation.repos) {
+            assertKeys(
+                `day_detail.json comparison ${entry.repo}`,
+                entry,
+                REPO_DAY_KEYS,
+                REPO_DAY_REQUIRED,
+            )
+            expect(typeof entry.local_on_default.value).toBe('number')
+            if (entry.api_commits !== undefined) {
+                expect(typeof entry.api_commits.value).toBe('number')
+            }
+        }
+    })
 })
 
 describe('the reconciliation', () => {
@@ -201,6 +306,19 @@ describe('the reconciliation', () => {
         )
         expect(typeof document.totals.actual.value).toBe('number')
         expect(typeof document.counts.api_higher.value).toBe('number')
+    })
+
+    it('lists repository-days the same way the day detail does', () => {
+        const document = golden('reconciliation.json') as Reconciliation
+        expect(document.repos.length).toBeGreaterThan(0)
+        for (const entry of document.repos) {
+            assertKeys(
+                `reconciliation.json repo ${entry.repo} ${entry.date}`,
+                entry,
+                REPO_DAY_KEYS,
+                REPO_DAY_REQUIRED,
+            )
+        }
     })
 })
 
@@ -238,5 +356,8 @@ describe('the contract itself', () => {
         // at compile time.
         expect([YEAR_LIST_IS_COMPLETE, YEAR_LIST_IS_KNOWN]).toEqual([true, true])
         expect([SUMMARY_LIST_IS_COMPLETE, SUMMARY_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([COMMIT_LIST_IS_COMPLETE, COMMIT_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([LOCAL_REPO_LIST_IS_COMPLETE, LOCAL_REPO_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([REPO_DAY_LIST_IS_COMPLETE, REPO_DAY_LIST_IS_KNOWN]).toEqual([true, true])
     })
 })

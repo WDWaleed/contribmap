@@ -16,7 +16,7 @@ import type { ReactNode } from 'react'
 
 import { ApiClient, SessionExpiredError, isSchemaMismatch } from './api/client'
 import type { EffectiveConfig, Health, YearReport } from './api/types'
-import { Shell } from './components/Shell'
+import { Shell, type DayState } from './components/Shell'
 import {
     applyTheme,
     initialTheme,
@@ -108,8 +108,11 @@ export function App({ token }: { token: string | null }) {
     const [refreshing, setRefreshing] = useState(false)
     const [rescanning, setRescanning] = useState(false)
     const [notice, setNotice] = useState<string | null>(null)
-    const [selected, setSelected] = useState<string | null>(null)
+    const [day, setDay] = useState<DayState>({ kind: 'closed' })
     const inFlight = useRef<AbortController | null>(null)
+    // Which day request is the current one. A reader who clicks three cells in a
+    // row wants the third, and an answer to the first must not overwrite it.
+    const dayTicket = useRef(0)
     // The first load is the only one that may run without a reader's overrides;
     // capturing them once keeps the effect from re-running on every keystroke.
     const firstOverrides = useRef(view.overrides)
@@ -211,6 +214,7 @@ export function App({ token }: { token: string | null }) {
         try {
             await client.refresh()
             await refetch(view.overrides)
+            await rereadOpenDay()
         } catch (error) {
             setNotice(messageOf(error))
         } finally {
@@ -228,11 +232,63 @@ export function App({ token }: { token: string | null }) {
         try {
             await client.rescan()
             await refetch(view.overrides)
+            await rereadOpenDay()
         } catch (error) {
             setNotice(messageOf(error))
         } finally {
             setRescanning(false)
         }
+    }
+
+    /**
+     * Re-reads the open day, because a refresh or a rescan changed its evidence.
+     *
+     * The drawer's whole claim is that it shows what the tool can currently see;
+     * leaving it on screen with yesterday's scan behind it would break that in
+     * exactly the case the tool exists for.
+     */
+    async function rereadOpenDay() {
+        if (day.kind !== 'closed') {
+            await openDay(day.date)
+        }
+    }
+
+    /**
+     * Opens a day's drawer.
+     *
+     * The detail is fetched rather than derived: the year report carries the
+     * day's totals, and the drawer's whole job is to show the evidence behind
+     * them. `dayTicket` is what makes a fast clicker see the day they stopped on.
+     */
+    async function openDay(date: string) {
+        if (client === null) {
+            return
+        }
+        const ticket = dayTicket.current + 1
+        dayTicket.current = ticket
+        setDay({ kind: 'loading', date })
+        try {
+            const detail = await client.day(date)
+            if (dayTicket.current === ticket) {
+                setDay({ kind: 'ready', date, detail })
+            }
+        } catch (error) {
+            if (dayTicket.current !== ticket) {
+                return
+            }
+            if (error instanceof SessionExpiredError) {
+                setDay({ kind: 'closed' })
+                setPhase({ kind: 'expired' })
+                return
+            }
+            setDay({ kind: 'failed', date, message: messageOf(error) })
+        }
+    }
+
+    /** Closes the drawer, and stops an answer that is still in flight from opening it. */
+    function closeDay() {
+        dayTicket.current += 1
+        setDay({ kind: 'closed' })
     }
 
     if (phase.kind === 'no-token') {
@@ -304,7 +360,7 @@ export function App({ token }: { token: string | null }) {
             refreshing={refreshing}
             rescanning={rescanning}
             notice={notice}
-            selected={selected}
+            day={day}
             onToggleTheme={() => {
                 setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
             }}
@@ -315,7 +371,10 @@ export function App({ token }: { token: string | null }) {
             onRescan={() => {
                 void rescan()
             }}
-            onOpenDay={setSelected}
+            onOpenDay={(date) => {
+                void openDay(date)
+            }}
+            onCloseDay={closeDay}
         />
     )
 }
