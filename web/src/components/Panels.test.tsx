@@ -251,7 +251,11 @@ describe('the distribution', () => {
                 report={{
                     ...REPORT,
                     repos_on_text_days: [
-                        { repo: row.repo, commit_contributions: row.commit_contributions, share: row.share },
+                        {
+                            repo: row.repo,
+                            commit_contributions: row.commit_contributions,
+                            share: row.share,
+                        },
                     ],
                 }}
             />,
@@ -272,7 +276,12 @@ describe('the distribution', () => {
                 report={{
                     ...REPORT,
                     repos_on_text_days: [
-                        { repo: row.repo, commit_contributions: row.commit_contributions, share: row.share, api: row.api },
+                        {
+                            repo: row.repo,
+                            commit_contributions: row.commit_contributions,
+                            share: row.share,
+                            api: row.api,
+                        },
                     ],
                 }}
             />,

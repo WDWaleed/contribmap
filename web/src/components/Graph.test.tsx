@@ -97,7 +97,9 @@ describe('the year graph', () => {
         const level = LEVEL_INDEX[day?.actual?.level ?? 'NONE']
         const rect = cell(container, '2027-01-03').querySelector('rect')
 
-        expect(rect?.getAttribute('fill')).toBe(PALETTE[`l${String(level)}` as keyof typeof PALETTE])
+        expect(rect?.getAttribute('fill')).toBe(
+            PALETTE[`l${String(level)}` as keyof typeof PALETTE],
+        )
         expect(rect?.getAttribute('fill')).not.toBe(day?.actual?.color)
     })
 

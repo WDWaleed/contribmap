@@ -194,7 +194,11 @@ function Actual({ detail }: { detail: DayDetail }) {
                             // in the graph. GitHub's returned string is printed
                             // beside it, but it is always the light palette and is
                             // not what the cell is painted with.
-                            style={{ backgroundColor: levelVariable(LEVEL_INDEX[detail.actual.level]) }}
+                            style={{
+                                backgroundColor: levelVariable(
+                                    LEVEL_INDEX[detail.actual.level],
+                                ),
+                            }}
                         />
                         <code className="text-xs text-muted" title="the colour GitHub returned">
                             {detail.actual.color}
