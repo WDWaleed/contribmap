@@ -1576,6 +1576,7 @@ mod tests {
             actual_unavailable: false,
             include,
             budgets: &[],
+            plan_header: None,
         })
     }
 

@@ -324,6 +324,8 @@ pub struct Inputs<'a> {
     pub include: ProjectionInclude,
     /// The budget for every text day, when one could be computed.
     pub budgets: &'a [Budget],
+    /// What the plan file's header claims that the plan contradicts.
+    pub plan_header: Option<String>,
 }
 
 /// Works out every status and every warning.
@@ -400,6 +402,16 @@ pub fn analyse(inputs: &Inputs<'_>) -> Analysis {
                 ),
             )
         });
+    }
+
+    // The target lives in the configuration and in the file's prose; nothing
+    // else compares them, and only the configuration is read.
+    if let Some(mismatch) = &inputs.plan_header {
+        warnings.push(Warning::new(
+            "plan_header_mismatch",
+            Severity::Warning,
+            format!("the plan file's header disagrees with the plan: {mismatch}"),
+        ));
     }
 
     Analysis {
@@ -971,6 +983,7 @@ mod tests {
             actual_unavailable: false,
             include: ProjectionInclude::default(),
             budgets: &[],
+            plan_header: None,
         }
     }
 
@@ -1210,6 +1223,37 @@ mod tests {
             analysis.summary.latest_text_day,
             Some(second),
             "the most recent text day with contributions"
+        );
+    }
+
+    #[test]
+    fn a_header_that_contradicts_the_plan_is_reported() {
+        let day = date(2027, 3, 7);
+        let plan = plan(&[(day, Role::Text { glyph: 'T' })], 12);
+        let calendar = calendar(&[(day, 12, GhLevel::FourthQuartile)]);
+        let views = views(
+            &plan,
+            &calendar,
+            &empty_breakdown(),
+            Vec::new(),
+            date(2027, 6, 1),
+        );
+
+        let mut with_header = inputs(&views, &plan, date(2027, 6, 1));
+        with_header.plan_header =
+            Some("it says 10 commits each, the configuration wants 12".into());
+        let analysis = analyse(&with_header);
+
+        let warning = analysis
+            .warnings
+            .iter()
+            .find(|warning| warning.id == "plan_header_mismatch")
+            .expect("the mismatch");
+        assert_eq!(warning.severity, Severity::Warning);
+        assert!(warning.message.contains("10 commits each"));
+        assert!(
+            !analysis.has_critical(),
+            "a bookkeeping mismatch is not a critical finding"
         );
     }
 

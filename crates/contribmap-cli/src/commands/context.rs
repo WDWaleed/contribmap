@@ -105,7 +105,7 @@ impl Run {
     ) -> Result<Self, Failure> {
         let config = loaded.config.clone();
         let year = config.resolved_year(today);
-        let plan = load_plan(&config, year)?;
+        let (plan, plan_header) = load_plan(&config, year)?;
 
         let needs_github = config.source != Source::Local;
         let needs_local = config.source != Source::Github;
@@ -260,6 +260,7 @@ impl Run {
             actual_unavailable: views.actual_unavailable,
             include,
             budgets: &budgets,
+            plan_header,
         });
         let reconciliation = reconcile::reconcile(&views, today);
 
@@ -338,16 +339,57 @@ impl Run {
     }
 }
 
-fn load_plan(config: &config::Config, year: i32) -> Result<Plan, Failure> {
+fn load_plan(config: &config::Config, year: i32) -> Result<(Plan, Option<String>), Failure> {
     match &config.plan {
-        Some(path) => plan::load(path, year, config.target_contributions)
-            .map_err(|error| Failure::Plan(error.to_string())),
-        None => Ok(Plan {
-            year,
-            days: std::collections::BTreeMap::new(),
-            target: config.target_contributions,
-        }),
+        Some(path) => {
+            let plan = plan::load(path, year, config.target_contributions)
+                .map_err(|error| Failure::Plan(error.to_string()))?;
+            let header = std::fs::read_to_string(path)
+                .ok()
+                .and_then(|text| plan::header_claim(&text))
+                .and_then(|claim| header_mismatch(&plan, claim));
+            Ok((plan, header))
+        }
+        None => Ok((
+            Plan {
+                year,
+                days: std::collections::BTreeMap::new(),
+                target: config.target_contributions,
+            },
+            None,
+        )),
     }
+}
+
+/// What the header claims that the plan contradicts, if anything.
+fn header_mismatch(plan: &Plan, claim: plan::HeaderClaim) -> Option<String> {
+    let mut problems = Vec::new();
+
+    if claim.days != plan.days.len() {
+        problems.push(format!(
+            "it says {} days, the file lists {}",
+            claim.days,
+            plan.days.len()
+        ));
+    }
+    if claim.per_day != plan.target {
+        problems.push(format!(
+            "it says {} commits each, the configuration wants {}",
+            claim.per_day, plan.target
+        ));
+    }
+    if let Some(total) = claim.total {
+        let expected = u32::try_from(claim.days)
+            .unwrap_or(u32::MAX)
+            .saturating_mul(claim.per_day);
+        if total != expected {
+            problems.push(format!(
+                "it says {total} in total, {expected} is what its own figures give"
+            ));
+        }
+    }
+
+    (!problems.is_empty()).then(|| problems.join("; "))
 }
 
 /// A model instance for the configured choice.

@@ -833,3 +833,80 @@ mod budget_tests {
         assert_eq!(summary.remaining, 0);
     }
 }
+
+/// What the plan file's header claims about itself.
+///
+/// The target lives in two places — `target_contributions` in the configuration
+/// and the prose "N days, M commits each" at the top of the file — and only the
+/// configuration is read. A header that says ten while the tool uses twelve is
+/// the same drift as a stale annotation, in the one number the artwork depends
+/// on, so it is worth checking rather than trusting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeaderClaim {
+    /// How many days the header says the plan has.
+    pub days: usize,
+    /// How many commits it says each of them wants.
+    pub per_day: u32,
+    /// The total it states, when it states one.
+    pub total: Option<u32>,
+}
+
+/// Reads the header claim from the text of a plan file, if it makes one.
+#[must_use]
+pub fn header_claim(text: &str) -> Option<HeaderClaim> {
+    for line in text.lines() {
+        let body = line.trim_start_matches('#').trim();
+        if !body.contains("commits each") {
+            continue;
+        }
+
+        let days = number_before(body, " days,")?;
+        let per_day = number_before(body, " commits each")?;
+        let total = body
+            .find(" total)")
+            .and_then(|_| number_before(body, " total)"))
+            .and_then(|value| u32::try_from(value).ok());
+
+        return Some(HeaderClaim {
+            days,
+            per_day: u32::try_from(per_day).ok()?,
+            total,
+        });
+    }
+    None
+}
+
+/// The integer immediately before `suffix`, if there is one.
+fn number_before(body: &str, suffix: &str) -> Option<usize> {
+    let end = body.find(suffix)?;
+    let start = body[..end]
+        .rfind(|character: char| !character.is_ascii_digit())
+        .map_or(0, |index| index + 1);
+    body[start..end].parse().ok()
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+
+    #[test]
+    fn the_header_of_the_real_file_is_read() {
+        let text = "# THEO & CAS on the 2027 contribution chart: 135 days, 12 commits each (1620 total)\n\
+                    # Chart column 0 = week starting Sunday 2027-01-03. Use 12:00 UTC on each date.\n\
+                    2027-01-03  Sun  T\n";
+        let claim = header_claim(text).expect("a claim");
+        assert_eq!(
+            claim,
+            HeaderClaim {
+                days: 135,
+                per_day: 12,
+                total: Some(1620)
+            }
+        );
+    }
+
+    #[test]
+    fn a_header_without_numbers_makes_no_claim() {
+        assert!(header_claim("# a plan\n2027-01-03  Sun  T\n").is_none());
+    }
+}
