@@ -11,6 +11,7 @@
 
 pub mod api;
 pub mod error;
+pub mod security;
 pub mod state;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -57,7 +58,13 @@ pub enum Error {
 
 /// The router, with its guard, ready to serve.
 pub fn app(state: Shared) -> Router {
-    Router::new().nest("/api", api::routes()).with_state(state)
+    Router::new()
+        .nest("/api", api::routes())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            security::guard,
+        ))
+        .with_state(state)
 }
 
 /// Builds the state, serves it, and blocks until the listener stops.
@@ -99,7 +106,7 @@ async fn serve_async(
     })?;
     debug_assert!(address.ip().is_loopback());
 
-    let token = new_token();
+    let token = security::new_token();
     let state = std::sync::Arc::new(State::new(
         run,
         token.clone(),
@@ -170,21 +177,6 @@ async fn initial_load(
         }
         Err(error) => Err(Error::Pipeline(error)),
     }
-}
-
-/// A fresh token: 32 bytes from the OS source, hex encoded (D18).
-#[must_use]
-pub fn new_token() -> String {
-    let mut bytes = [0_u8; 32];
-    if getrandom::fill(&mut bytes).is_err() {
-        panic!("the OS random source is unavailable, so no token can be made");
-    }
-    let mut out = String::with_capacity(64);
-    for byte in bytes {
-        out.push(char::from_digit(u32::from(byte >> 4), 16).unwrap_or('0'));
-        out.push(char::from_digit(u32::from(byte & 0x0f), 16).unwrap_or('0'));
-    }
-    out
 }
 
 /// Resolves on Ctrl-C.
