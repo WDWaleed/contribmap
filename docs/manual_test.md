@@ -75,3 +75,78 @@ of commits, and nothing in the report pretends otherwise.
 - A `401` exits 4 and never falls back to the cache: a rejected credential must
   not be served its own old data.
 - `--day` on a day outside the year prints that the day is not in the calendar.
+
+## Command-line interface (M4.6)
+
+Run against the owner's account (`WDWaleed`), one root under
+`D:/Web Dev Projects`, with the token read from `gh auth token`
+(`token_source = "gh"`). Everything below was executed; the numbers are what the
+run printed on 2027-01-10.
+
+### Commands
+
+```bash
+contribmap init                      # in an empty directory: writes and refuses to clobber
+contribmap discover                  # 47 clones, 1460 directories, 0.71 s, cache written
+contribmap scan                      # 24 repositories, 714 commits, 28.21 s
+contribmap repos                     # clones against GitHub, plus the not-cloned list
+contribmap status                    # the at-a-glance report
+contribmap text-days                 # one row per text day
+contribmap day 2027-01-03            # a day the owner knows
+contribmap reconcile                 # local against the API, like for like
+contribmap distribution              # commit contributions per repository
+contribmap graph --mode actual       # and projected, plan, diff
+contribmap graph --ascii --mode plan --compact
+contribmap calibrate                 # both fits, or why they are unavailable
+contribmap export --format csv --out /tmp/report.csv
+contribmap check                     # exit 0; --strict exits 3
+contribmap status --redact           # safe to screenshot
+contribmap status                    # again: the cache is used, age shown
+```
+
+### What to check
+
+- actual counts equal the profile page for the same day;
+- local counts for a known day equal `git log` on that day;
+- the right e-mail filtering, and branch-only commits shown as `pending`;
+- `not cloned` matches reality;
+- the historical and holdout fits are believable and not read as a guarantee;
+- colours legible on this terminal, and the graph fits its width.
+
+### What the run found
+
+**The scan and the API agree.** `day 2027-01-03` reported 12 actual, 12 API
+commits, 12 local on the default branch and a reconciliation of `equal`.
+`reconcile` totalled 17 / 17 / 0 across the year with no mismatches, and
+`distribution` attributed all 17 to one repository.
+
+**`status` correctly flagged work in progress that is not on GitHub.**
+`2027-01-03` reads *overshoot* with a projected 19 rather than 12, because two
+backup branches in the clone hold seven commits dated that day. They are
+`pending`, not on the default branch, and contribmap counts them as the plan
+would if they were merged. This is the failure mode the tool exists to catch,
+found on the first real run.
+
+**Calibration is honest about having nothing to calibrate.** With the plan year
+in the future, there are no active days in it, so `calibrate` reports
+`insufficient_data` and `status` prints `historical —, holdout —` rather than a
+number.
+
+**Redaction holds.** `status --redact` contains no occurrence of the login,
+repository names, paths or subjects; the dates and counts are unchanged, so the
+report is still readable.
+
+**Exit codes behave.** `check` exits 0 with only warnings present, and 3 under
+`--strict`. An offline run (`--source local`) needs no token and exits 0.
+
+### Still needs the owner's eyes
+
+Colour legibility and whether the full-width graph fits the terminal used. Both
+are visual, and neither can be judged from a captured run.
+
+### Notes for the next run
+
+- The first `scan` costs ~28 s for 24 repositories; the second is cached.
+- `graph` compacts automatically when `COLUMNS` says the terminal is narrower
+  than the full grid, and says so on stderr.
+- `export` refuses to overwrite without `--force`, by design.
