@@ -11,6 +11,7 @@ pub mod day;
 pub mod discover;
 pub mod distribution;
 pub mod github;
+pub mod graph;
 pub mod init;
 pub mod reconcile;
 pub mod repos;

@@ -253,7 +253,17 @@ pub enum Command {
     Reconcile,
 
     /// The year as a grid.
-    Graph,
+    Graph {
+        /// What the cells show.
+        #[arg(long, value_enum, default_value = "actual")]
+        mode: GraphMode,
+        /// One character per day instead of two.
+        #[arg(long)]
+        compact: bool,
+        /// Digits instead of blocks, for terminals without colour.
+        #[arg(long)]
+        ascii: bool,
+    },
 
     /// Write the report as JSON or CSV.
     Export,
@@ -273,6 +283,19 @@ pub enum Command {
 
     /// Serve the local web interface.
     Serve,
+}
+
+/// `graph --mode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum GraphMode {
+    /// What GitHub shows.
+    Actual,
+    /// The same, plus what the clones add.
+    Projected,
+    /// What the plan intends.
+    Plan,
+    /// Where the plan and the data disagree.
+    Diff,
 }
 
 /// The `cache` subcommands.
@@ -331,7 +354,7 @@ impl Command {
             Command::TextDays => "text-days",
             Command::Distribution => "distribution",
             Command::Reconcile => "reconcile",
-            Command::Graph => "graph",
+            Command::Graph { .. } => "graph",
             Command::Export => "export",
             Command::Check => "check",
             Command::Calibrate => "calibrate",
