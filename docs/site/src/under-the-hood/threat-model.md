@@ -20,6 +20,13 @@ not answer. D18 and D21 are the rules; this is the reasoning behind them.
 
 Part 1 is the command line (M8.3). Part 2 is the server.
 
+**On this page**
+
+- [Part 1 — the command line](#part-1--the-command-line)
+- [Part 2 — the local server](#part-2--the-local-server)
+- [Verifying it](#verifying-it)
+- [The dependency audit](#the-dependency-audit)
+
 ---
 
 # Part 1 — the command line
@@ -318,3 +325,10 @@ npm --prefix web audit
 The results of the last run are recorded in `decisions.md` under *2027-01-23 —
 The security review (M8.3)*. A finding that cannot be fixed by updating is
 written down there with the reason, rather than left in a build log nobody reads.
+
+## See also
+
+- [Design principles](design-principles.md) — the promises in user terms.
+- [The local API](../reference/api.md) — the routes the server exposes.
+- [Redaction](../guides/redaction.md) — what `--redact` hides.
+- [Caches and staleness](../concepts/caches-and-staleness.md) — what the caches hold.

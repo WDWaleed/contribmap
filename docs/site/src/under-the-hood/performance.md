@@ -1,8 +1,18 @@
 # Performance
 
-Measured numbers, not guesses. Every figure in the project's documentation and
-in the `M8.2` changelog entry comes from this file; nothing may claim a number
-that is not here.
+This page records the measured performance of the tool — the numbers and how
+to reproduce them — so that any figure quoted elsewhere comes from here.
+
+Every figure in the project's documentation and in the `M8.2` changelog entry
+comes from this file; nothing may claim a number that is not here.
+
+**On this page**
+
+- [The fixture](#the-fixture)
+- [The numbers](#the-numbers)
+- [What it was, and what the tuning bought](#what-it-was-and-what-the-tuning-bought)
+- [Where the remaining time goes](#where-the-remaining-time-goes)
+- [What the memory number is, and is not](#what-the-memory-number-is-and-is-not)
 
 Reproduce with:
 
@@ -150,3 +160,9 @@ The API phase is not a throughput measurement either: it uses a local server wit
 a fixed 40 ms delay per request and 40 repositories, which is below the window
 limit, so it measures the request sequence the client makes — three requests for
 a calendar, a breakdown and a type breakdown — rather than network speed.
+
+## See also
+
+- [Architecture](architecture.md) — the pipeline the numbers describe.
+- [Caches and staleness](../concepts/caches-and-staleness.md) — the warm cache behind the warm scan.
+- [Contributing](../contributing.md) — the gates and the benchmark command.

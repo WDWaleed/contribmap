@@ -1,7 +1,22 @@
 # GitHub verification report
 
-Produced by `contribmap github verify` (M1.2) against the live API, using the
-token the owner created. Filled on **2026-12-07**; every figure below comes from
+This page records what was checked against the live GitHub API — the verification
+run and the behaviour experiments the tool's rules rest on.
+
+**On this page**
+
+- [How to produce it](#how-to-produce-it)
+- [Environment](#environment)
+- [Calendar](#calendar)
+- [Attribution completeness](#attribution-completeness)
+- [Schema probe](#schema-probe)
+- [Verdict](#verdict)
+- [The experiments behind the rules](#the-experiments-behind-the-rules)
+- [The report as produced](#the-report-as-produced)
+- [What the probe days did not settle](#what-the-probe-days-did-not-settle)
+
+The report below was produced by `contribmap github verify` (M1.2) against the
+live API, using the token the owner created. Filled on **2026-12-07**; every figure below comes from
 that run and nothing was inferred, remembered or copied from documentation.
 
 The agent never sees the token. The login is redacted to `(owner)` here, which is
@@ -106,6 +121,29 @@ adds up to `totalCommitContributions` exactly, private contributions are visible
 through `restrictedContributionsCount`, and every relationship field D4 needs is
 readable. Nothing D21 asked for came back as `no`.
 
+## The experiments behind the rules
+
+Five GitHub behaviours the tool depends on are not documented by GitHub. Each
+was measured once on a throwaway account and recorded verbatim, with its date,
+in [`docs/experiments.md`](https://github.com/WDWaleed/contribmap/blob/main/docs/experiments.md)
+and [`docs/decisions.md`](https://github.com/WDWaleed/contribmap/blob/main/docs/decisions.md).
+
+| Experiment | Date | What it established |
+|---|---|---|
+| 1 — future-dated commit | 2026-12-06 (partial) | a future-dated commit renders as soon as it is pushed, **provided its year already has a contribution tab**; a year that has not started has no tab, so its contributions stay invisible until 1 January |
+| 2 — merge commit | 2026-12-07 | a `--no-ff` merge commit counts once, like any other commit: the day rose from 1 to 2 |
+| 3 — squash merge | not run | not applicable to a read-only tool; the limitation (a squash merge dates one new commit at the merge, so pending commits never land) is recorded as an estimate |
+| 4 — ties and levels | 2026-12-07 | 135 days tied at 12 commits all received one level, and 30 days tied at 7 likewise — ties resolve consistently |
+| 5 — calendar date vs commit time zone | 2026-12-06 | the day a commit lands on is the date in the commit's own UTC offset, not UTC |
+| deleting a repository | 2026-12-07 | deleting a repository clears its contributions from the graph |
+
+The verification run of 2026-12-07 (the report on this page) then probed the live
+API itself: the calendar, the span limit (366 days accepted, 400 rejected), the
+per-repository breakdown (385 commits in 12 repositories, equal to the aggregate),
+the repository list, the relationship fields, the schema fields the itemisation
+needs, and the token's reach. What it could not settle — `occurredAt` on this
+account — is stated at the end of the page.
+
 ## The report as produced
 
 ```text
@@ -181,3 +219,9 @@ throwaway account, not this one, so all three came back empty. They therefore
 confirm only that **future days inside the current year are returned with a count
 of 0**; they say nothing about `occurredAt`, and the D5 day-assignment rule still
 rests on experiment 5 alone.
+
+## See also
+
+- [What counts as a contribution](../concepts/what-counts.md) — the rules these results support.
+- [FAQ](../faq.md) — the same results in question-and-answer form.
+- [Architecture](architecture.md) — where the rules are enforced.
