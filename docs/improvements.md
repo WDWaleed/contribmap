@@ -7,151 +7,195 @@ up cold. Defects are in [`issues.md`](issues.md); planned work is in
 
 ---
 
-## 1. `contribmap plan` — maintain the budget file from the real history
+## The shape of the problem
 
-### The problem
-
-`plans/commit_dates_2027.txt` is the record the artwork depends on, and it is
-maintained by hand. It drifted twice in a single afternoon: it claimed
-`2027-01-10: 5 of 12` after that day had reached 8, and `2027-01-17: 1 of 12`
-after it had reached 5. Both were only noticed because someone asked.
-
-Nothing checks it. A wrong number in that file is a wrong number in the plan the
-next generation run reads, and the file is not even tracked, so no review sees it.
-
-### The benefit
-
-- The budget stops being a transcription. One command recomputes it from the
-  calendar, the clones and the plan itself.
-- It answers the question the project exists for — *which dates still need
-  commits, and how many* — as data rather than prose.
-- An agent can ask for `--json` instead of parsing a comment block, which is
-  exactly the workflow the tool is used in.
-- It removes the failure mode that has already happened twice.
-
-### The proposed solution
-
-`contribmap plan [--json] [--write] [--from <date>] [--to <date>]`
-
-For every date in the plan, report the budget:
-
-| field | meaning |
-|---|---|
-| `target` | contributions the plan wants (12) |
-| `actual` | what GitHub counts today |
-| `projected` | what it will count once the clones' pending and unpushed commits land |
-| `remaining` | `target - projected`, negative when over |
-| `state` | `full`, `short`, `over` |
-
-Text output is a table; `--json` is the same rows. Only dates with activity are
-listed, plus a one-line summary — 135 rows of `0 of 12` would bury the file.
-
-`--write` rewrites a **generated block** in the plan file, between markers, and
-leaves everything outside them untouched:
+The artwork breaks when a plan day ends up with more contributions than its
+target. That can only happen at one moment:
 
 ```
-# >>> contribmap plan — generated, do not edit
-# 2027-01-03  actual 12  projected 19  target 12  remaining 0   full
-# 2027-01-10  actual 12  projected 12  target 12  remaining 0   full
-# 2027-01-17  actual 5   projected 5   target 12  remaining 7   short
-# <<< contribmap plan
+generate  →  commit  →  push  →  GitHub counts  →  irreversible
+                                   ↑
+                        the one-way door (proved on 2027-01-03:
+                        force-pushing the commits away left them counted)
 ```
 
-`from_day_list` already skips any line beginning with `#`, so the block is inert
-to the loader. Without `--write` the command prints the block it *would* write,
-which makes the default a dry run.
+Everything before the push is reversible, so every useful check sits before it.
+A check *after* the push is a post-mortem: the pixel is already wrong, and
+nothing short of deleting the repository clears it.
 
-### How it would be built
-
-- `crates/contribmap-core/src/plan.rs`
-  - `Budget { date, target, actual: Option<u32>, projected: u32 }` with
-    `remaining()` and `state()`.
-  - `render_block(&[Budget]) -> String` and `parse_block(&str) -> Option<Vec<Budget>>`.
-  - `rewrite_block(path, &str) -> io::Result<bool>` — replaces between markers,
-    inserts after the leading comment block when they are absent, returns whether
-    anything changed so a no-op write can be skipped.
-- `crates/contribmap-cli/src/commands/plan.rs` — build a `Run`, map
-  `views.days` to budgets, print or write.
-- Tests: render/parse round-trip; `rewrite_block` is idempotent (a second run
-  reports no change); a file with no markers gains the block after its header.
-
-### Risks
-
-- **`projected` overstates.** It counts commits on branches that may never be
-  merged — that is why 2027-01-03 projects to 19. Keep `actual` as the
-  authoritative number and show `projected` only when it differs.
-- **The file is hand-edited.** Markers plus a dry-run default are what keep
-  `--write` from destroying prose; everything outside the markers is preserved
-  byte for byte.
-- **It is gitignored**, so nothing reviews the result. That is an argument for
-  `check` reading it (below), not for leaving it alone.
+Two things are therefore worth building: a way to ask what a date still needs
+**before** generating commits, and a gate that refuses a push which would take a
+day over its target.
 
 ---
 
-## 2. `check` reads the budget — a stale plan fails the gate
+## 1. `contribmap plan` — report the budget, read-only
 
 ### The problem
 
-`check` decides whether the year is on track from the calendar and the clones. It
-never looks at what the plan file *claims*, so a file that has drifted passes
-silently, and the drift is found by eye or not at all.
+`plans/commit_dates_2027.txt` is the record the artwork depends on, and the
+numbers in it are maintained by hand. They drifted three times in one afternoon:
+`2027-01-10` claimed 5 of 12 after it had reached 8, and `2027-01-17` claimed 1
+of 12 after it had reached 5, then 5 when it had reached 6. Each was noticed only
+because someone asked.
+
+Reading a prose file and doing arithmetic is the wrong way to answer *how many
+commits does this date still need*. It is exactly what a tool should answer.
 
 ### The benefit
 
-- A stale budget fails before it is committed or pushed, so the artwork cannot
-  drift unnoticed.
-- It closes the loop: `plan --write` produces the block, `check` verifies it, and
-  a pre-push hook runs both.
-- It makes the file's numbers auditable without a human reading 135 lines.
+- One computation answers the question the project exists for, across every
+  repository, including commits that are unpushed or on branches.
+- An agent can ask for numbers instead of parsing a comment block, which is the
+  workflow the tool is actually used in.
+- Nothing is written, so there is no destructive path and no new failure mode in
+  a file that is not tracked by git.
 
 ### The proposed solution
 
-`check` compares the generated block against the budgets it computes and, when
-they disagree, reports one warning:
+`contribmap plan [--json] [--date <YYYY-MM-DD>]`
 
-```
-warning  plan_stale  2027-01-17  file says 1 of 12, history says 5
-```
+For each date in the plan, four measured numbers and three derived ones:
 
-- **Severity: warning, not critical.** A stale file is a bookkeeping mismatch,
-  not a broken plan; failing every run on it would be noise until `plan --write`
-  is part of the workflow. `--strict` turns it into a failure, which is what a
-  hook should use.
-- **Never degraded.** The comparison is local — it does not depend on the
-  calendar being fresh, the scan being complete or the breakdown being itemised,
-  so it is a definite finding, not `unknown`.
-- **One warning per run**, naming the first drifting date, rather than one per
-  date; the fix is a single `plan --write`.
+| field | meaning |
+|---|---|
+| `actual` | what GitHub counts today |
+| `unpushed` | commits on the default branch that are not on the remote |
+| `pending` | commits reachable only from other branches |
+| `certain` | `actual + unpushed` — what will certainly count once this work is pushed |
+| `projected` | `certain + pending` — what would count if every branch were merged |
+| `remaining` | `target - certain` — how many more can safely be generated |
+| `remaining_if_merged` | `target - projected` — negative when the branches alone would overflow |
+
+`certain` is the number to plan from, because it does not depend on branches that
+may never merge. `projected` is the advisory figure: it is what makes
+`2027-01-03` `at_risk`, since seven commits sit on branches dated that day while
+the default branch is already at 12.
+
+`state` is `full`, `short` or `over`, computed from `certain`; `at_risk` is a
+separate boolean from `projected > target`.
+
+Text output is a table of the dates with activity, plus a summary line. `--json`
+is the same rows, for an agent or a generator to consume:
+
+```json
+{
+  "schema_version": 1,
+  "year": 2027,
+  "target": 12,
+  "days": [
+    {"date":"2027-01-03","glyph":"T","actual":12,"unpushed":0,"pending":7,
+     "certain":12,"projected":19,"remaining":0,"remaining_if_merged":-7,
+     "state":"full","at_risk":true},
+    {"date":"2027-01-10","glyph":"T","actual":12,"unpushed":0,"pending":0,
+     "certain":12,"projected":12,"remaining":0,"remaining_if_merged":0,
+     "state":"full","at_risk":false},
+    {"date":"2027-01-17","glyph":"T","actual":6,"unpushed":0,"pending":0,
+     "certain":6,"projected":6,"remaining":6,"remaining_if_merged":6,
+     "state":"short","at_risk":false}
+  ],
+  "summary": {"text_days":135,"full":2,"short":132,"over":0,
+              "at_risk":1,"remaining":1590}
+}
+```
 
 ### How it would be built
 
-- `crates/contribmap-core/src/analysis.rs`: `Inputs` gains
-  `plan_drift: Option<PlanDrift>`; `analyse` emits a `plan_stale` warning when it
-  is set. The warning carries `date = Some(first drifting date)` so `status` and
-  `day` can point at it.
-- `crates/contribmap-cli/src/commands/check.rs`: parse the block from the plan
-  file, compare against the computed budgets, pass the drift into the analysis
-  inputs. No new exit codes — `check` already maps warning-under-`--strict` to 3.
-- Tests: a plan file with a wrong count exits 3 under `--strict` and 0 without;
-  `plan --write` followed by `check --strict` exits 0; a file with no block at
-  all is not treated as drift (nothing to compare).
+- `crates/contribmap-core/src/plan.rs`: `Budget { date, glyph, target, actual,
+  unpushed, pending }` with `certain()`, `projected()`, `remaining()`, `state()`
+  and `at_risk()`. Pure arithmetic over values the views already hold.
+- `crates/contribmap-cli/src/commands/plan.rs`: build a `Run`, map `views.days` to
+  budgets, print the table or the JSON.
+- Tests: the derived numbers on a hand-built day; `remaining` never goes negative
+  without `state` becoming `over`; a date with no activity is omitted from the
+  table but counted in the summary.
 
-### Risks
+### Why there is no `--write`
 
-- **Comparison scope.** Only dates present in both the file and the computed
-  budgets are compared; a date missing from the block is reported as drift only
-  when it has activity, so a hand-trimmed block does not produce a wall of
-  warnings.
-- **Ordering.** `plan` must exist first; `check` reads what it writes.
+Rewriting the annotation block was the first version of this proposal and it is
+the weak half. The content destruction is confined to a marked region, but the
+*write* is a new failure mode on a file git does not track, and what it saves is a
+sentence. The numbers belong to the tool; the explanation — "filled by
+M2.2–M3.5" — is judgement, and belongs to whoever knows why.
+
+So `plan` reports, and a human or an agent writes the annotation from it. The file
+stays a document, not a database.
+
+---
+
+## 2. `check` — refuse a push that takes a day over its target
+
+### The problem
+
+`check` decides whether the year is on track from the calendar and the clones, but
+it never asks the question the artwork cares about: *would this push take a day
+past its target?* Nothing does, until the day is already wrong.
+
+### The benefit
+
+- The last reversible moment is guarded. A push that would make a day 13 fails
+  before it happens, and the commits can still be dropped or amended.
+- It is the only check whose failure has a real consequence, rather than a
+  bookkeeping one.
+
+### The proposed solution
+
+A new finding, `budget_exceeded`, raised for any plan date where
+
+```
+certain = actual + unpushed  >  target
+```
+
+**`certain`, not `projected`, and this is the whole design.** Counting `pending`
+would fire on `2027-01-03` on every run — twelve actual plus seven on branches
+that will never merge — and a gate that is permanently red gets ignored and then
+disabled. Counting only what the push will actually make GitHub count keeps it
+honest: it fires when you are about to break a pixel, and stays quiet when a
+branch merely exists.
+
+- **Severity: critical.** This is the one finding with an irreversible
+  consequence, so it fails without `--strict` (exit 3).
+- **Never degraded.** `actual` comes from the calendar and `unpushed` from the
+  scan; if either is unavailable the comparison cannot be made, and the finding is
+  `unknown` (exit 4) rather than a pass.
+- **One finding per offending date**, naming the date, the count and the target.
+
+### How it would be built
+
+- `crates/contribmap-core/src/analysis.rs`: `Inputs` gains `budgets: &[Budget]`;
+  `analyse` emits `budget_exceeded` for each plan date whose `certain` exceeds its
+  target.
+- `crates/contribmap-cli/src/commands/check.rs`: nothing new — the finding flows
+  through the existing exit-code precedence, which already maps a definite
+  critical to 3.
+- A documented hook example (the tool installs nothing):
+
+  ```bash
+  # .git/hooks/pre-push
+  contribmap check >/dev/null || exit 1
+  ```
+
+- Tests: a day at target plus one unpushed commit exits 3; the same commits on a
+  branch only exit 0; an unavailable calendar exits 4, not 0.
+
+### Why there is no `plan_stale`
+
+Comparing the file's prose against reality needs a machine-readable block to
+parse, which means a writer to keep it in step — the thing this proposal just
+removed. And the comparison stops being necessary once `plan` exists: nobody has
+to read the numbers out of prose, because the tool will tell them.
+
+The annotation can then be as explanatory as it likes, and if it goes stale
+nothing depends on it.
 
 ---
 
 ## Where this fits
 
-Both are small — the pair is roughly 200 lines of core plus two command
-modules — and neither depends on the server. The natural place is a short
-`M4.8` before M5, for one reason: `Budget` is the shape M5's API should serve and
-M6's GUI should draw. Settling it now means one implementation rather than three.
+Both are small — `Budget` is arithmetic over values the views already hold, and
+the check is one rule over it — and neither depends on the server.
 
-The same type also lets `status` say, in one line, how many dates are short and
-by how much — the number the whole project is aimed at.
+The natural place is a short `M4.8` before M5, for one reason: `Budget` is the
+shape M5's API should serve and M6's GUI should draw. Settling it now means one
+implementation rather than three, and the GUI inherits a correct notion of "how
+much room is left on this day" instead of re-deriving one.
