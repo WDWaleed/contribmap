@@ -127,6 +127,20 @@ async fn a_write_from_another_origin_is_refused() {
 }
 
 #[tokio::test]
+async fn a_write_from_this_origin_is_allowed() {
+    let response = send(
+        router(),
+        request("POST", "/api/rescan")
+            .header("origin", format!("http://127.0.0.1:{PORT}"))
+            .body(Body::empty())
+            .expect("a request"),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn a_read_from_another_origin_is_allowed_but_unreadable() {
     // A GET is not refused outright — the token is the barrier — and with no
     // CORS headers the response cannot be read by the other page anyway.

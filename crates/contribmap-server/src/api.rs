@@ -8,14 +8,14 @@
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use chrono::NaiveDate;
 use contribmap_core::config::{Include, Model, Source};
 use contribmap_core::model::ProjectionInclude;
 use contribmap_core::pipeline::Run;
 use contribmap_core::provenance::{Provenance, Stat};
-use contribmap_core::report::DayDetail;
+use contribmap_core::report::{DayDetail, Reconciliation as ReconciliationReport};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -62,7 +62,10 @@ pub fn routes() -> Router<Shared> {
         .route("/calendar", get(calendar))
         .route("/day/{date}", get(day))
         .route("/repos/text-days", get(repos_text_days))
+        .route("/reconcile", get(reconcile))
         .route("/warnings", get(warnings))
+        .route("/rescan", post(rescan))
+        .route("/refresh", post(refresh))
 }
 
 /// The query parameters the routes accept.
@@ -368,6 +371,16 @@ async fn repos_text_days(
     document(&run, &repos_document)
 }
 
+/// `GET /api/reconcile`
+async fn reconcile(
+    State(state): State<Shared>,
+    Params(scope): Params,
+) -> Result<Response, ApiError> {
+    scope.check(&state)?;
+    let run = state.run();
+    document(&run, &ReconciliationReport::build(&run.reconciliation))
+}
+
 /// `GET /api/warnings`
 async fn warnings(
     State(state): State<Shared>,
@@ -382,4 +395,60 @@ async fn warnings(
         "warnings": report.warnings,
     });
     document(&run, &warnings_document)
+}
+
+/// `POST /api/rescan` — the local layer only; writes only the scan cache.
+async fn rescan(State(state): State<Shared>) -> Result<Response, ApiError> {
+    if state.run().config.source == Source::Github {
+        return Err(ApiError::bad_request(
+            "no_local_layer",
+            "this server was started with `--source github`, so there are no clones to rescan",
+        ));
+    }
+    let rebuilt = state
+        .rebuild(crate::state::Rebuild::Rescan)
+        .await
+        .map_err(|error| ApiError::internal(format!("the rescan failed: {error}")))?;
+
+    let run = state.run();
+    document(
+        &run,
+        &json!({
+            "scanned": rebuilt.scanned,
+            "errors": rebuilt.errors,
+            "duration_ms": u64::try_from(rebuilt.duration.as_millis()).unwrap_or(u64::MAX),
+        }),
+    )
+}
+
+/// `POST /api/refresh` — the GitHub layer only; writes only the API cache.
+async fn refresh(State(state): State<Shared>) -> Result<Response, ApiError> {
+    if state.run().config.source == Source::Local {
+        return Err(ApiError::bad_request(
+            "no_github_layer",
+            "this server was started with `--source local`, so there are no GitHub figures to refetch",
+        ));
+    }
+    let result = state.rebuild(crate::state::Rebuild::Refresh).await;
+    match result {
+        Ok(rebuilt) => {
+            let run = state.run();
+            document(
+                &run,
+                &json!({
+                    "fetched_at": rebuilt.fetched_at,
+                    "requests": rebuilt.requests,
+                    "stale": rebuilt.stale,
+                }),
+            )
+        }
+        Err(error) => Err(ApiError::bad_gateway(
+            format!("GitHub could not be reached, so the figures are unchanged: {error}"),
+            state
+                .run()
+                .actual
+                .as_ref()
+                .is_some_and(|actual| actual.stale),
+        )),
+    }
 }

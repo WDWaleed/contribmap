@@ -57,6 +57,29 @@ async fn the_day_payload_is_the_day_detail() {
 }
 
 #[tokio::test]
+async fn the_reconciliation_payload_is_the_report() {
+    let shared = state();
+    let expected = {
+        let run = shared.run();
+        contribmap_core::report::to_json(&contribmap_core::report::Reconciliation::build(
+            &run.reconciliation,
+        ))
+        .expect("the document")
+    };
+
+    let response = send(
+        contribmap_server::app(shared),
+        request("GET", "/api/reconcile")
+            .body(Body::empty())
+            .expect("a request"),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(text(response).await, expected);
+}
+
+#[tokio::test]
 async fn the_config_payload_names_no_path_and_no_identity() {
     let response = send(
         router(),
@@ -188,6 +211,53 @@ async fn an_override_that_matches_the_configuration_is_accepted() {
         .await;
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
     }
+}
+
+#[tokio::test]
+async fn a_rescan_reports_what_it_did() {
+    let response = send(
+        router(),
+        request("POST", "/api/rescan")
+            .body(Body::empty())
+            .expect("a request"),
+    )
+    .await;
+
+    let status = response.status();
+    let body = json(response).await;
+    assert_eq!(status, StatusCode::OK, "rescan answered {body}");
+    assert_eq!(body["scanned"], 0, "the fixture has no clones");
+    assert_eq!(body["errors"], 0);
+    assert!(body["duration_ms"].is_u64());
+}
+
+#[tokio::test]
+async fn a_refresh_without_github_is_refused_and_leaves_the_run_alone() {
+    // A local-only server has no GitHub layer; saying so is better than
+    // reporting a refresh that fetched nothing.
+    let shared = state();
+    let before = {
+        let run = shared.run();
+        contribmap_core::report::to_json(&run.report()).expect("the document")
+    };
+
+    let response = send(
+        contribmap_server::app(shared.clone()),
+        request("POST", "/api/refresh")
+            .body(Body::empty())
+            .expect("a request"),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = json(response).await;
+    assert_eq!(body["error"]["code"], "no_github_layer");
+
+    let after = {
+        let run = shared.run();
+        contribmap_core::report::to_json(&run.report()).expect("the document")
+    };
+    assert_eq!(before, after, "a failed refresh changed the payload");
 }
 
 #[tokio::test]
