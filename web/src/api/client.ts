@@ -104,13 +104,23 @@ export class ApiClient {
         this.fetchImpl = fetchImpl
     }
 
-    private async get(document: string, path: string): Promise<unknown> {
-        const response = await this.fetchImpl(`${this.base}${path}`, {
+    private async get(
+        document: string,
+        path: string,
+        query?: Record<string, string>,
+        signal?: AbortSignal,
+    ): Promise<unknown> {
+        const search =
+            query === undefined || Object.keys(query).length === 0
+                ? ''
+                : `?${new URLSearchParams(query).toString()}`
+        const response = await this.fetchImpl(`${this.base}${path}${search}`, {
             headers: {
                 Authorization: `Bearer ${this.token}`,
                 Accept: 'application/json',
             },
             cache: 'no-store',
+            ...(signal === undefined ? {} : { signal }),
         })
         return read(document, response)
     }
@@ -137,9 +147,15 @@ export class ApiClient {
         return (await this.get('config', '/api/config')) as EffectiveConfig
     }
 
-    /** `GET /api/year`. */
-    async year(): Promise<YearReport> {
-        return (await this.get('year', '/api/year')) as YearReport
+    /**
+     * `GET /api/year`.
+     *
+     * `query` carries the overrides the controls asked for; the server checks
+     * them against what it loaded and answers `unsupported_override` when they
+     * differ, rather than rebuilding behind a page load (D19).
+     */
+    async year(query?: Record<string, string>, signal?: AbortSignal): Promise<YearReport> {
+        return (await this.get('year', '/api/year', query, signal)) as YearReport
     }
 
     /** `GET /api/day/{date}`. */

@@ -104,7 +104,7 @@ Every warning, with its id, severity, the day it is about and what it rests on
 ### `POST /api/rescan`
 
 ```json
-{ "scanned": 24, "errors": 0, "duration_ms": 16652 }
+{ "schema_version": 1, "scanned": 24, "errors": 0, "duration_ms": 16652 }
 ```
 
 Refused with `400 no_local_layer` when the server was started with
@@ -113,7 +113,7 @@ Refused with `400 no_local_layer` when the server was started with
 ### `POST /api/refresh`
 
 ```json
-{ "fetched_at": "2027-01-18T12:30:00Z", "requests": 4, "stale": false }
+{ "schema_version": 1, "fetched_at": "2027-01-18T12:30:00Z", "requests": 4, "stale": false }
 ```
 
 `requests` counts the API documents the run needed, cached or fetched. Refused

@@ -283,6 +283,7 @@ export interface CalendarResponse {
 
 /** `POST /api/rescan`. */
 export interface RescanResponse {
+    schema_version: number
     scanned: number
     errors: number
     duration_ms: number
@@ -290,6 +291,7 @@ export interface RescanResponse {
 
 /** `POST /api/refresh`. */
 export interface RefreshResponse {
+    schema_version: number
     fetched_at: string
     requests: number
     stale: boolean

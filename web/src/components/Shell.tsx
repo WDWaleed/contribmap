@@ -8,7 +8,10 @@
 
 import type { EffectiveConfig, Health, YearReport } from '../api/types'
 import { notesOf } from '../lib/notes'
+import type { ViewState } from '../lib/view'
 import { DataAgeBadge, Marker, ProjectedBadge, StatValue } from './Badge'
+import { Controls } from './Controls'
+import { Graph } from './Graph'
 import { Notice } from './Notice'
 
 /** What the shell renders. */
@@ -17,9 +20,18 @@ export interface ShellProps {
     config: EffectiveConfig
     report: YearReport
     theme: 'dark' | 'light'
+    view: ViewState
+    refreshing: boolean
+    rescanning: boolean
+    /** The last refusal or failure, shown above the controls. */
+    notice: string | null
+    /** The day the reader last picked, if any. */
+    selected: string | null
     onToggleTheme: () => void
-    onReload: () => void
-    busy: boolean
+    onViewChange: (next: ViewState) => void
+    onRefresh: () => void
+    onRescan: () => void
+    onOpenDay: (date: string) => void
 }
 
 /** The shell. */
@@ -28,9 +40,16 @@ export function Shell({
     config,
     report,
     theme,
+    view,
+    refreshing,
+    rescanning,
+    notice,
+    selected,
     onToggleTheme,
-    onReload,
-    busy,
+    onViewChange,
+    onRefresh,
+    onRescan,
+    onOpenDay,
 }: ShellProps) {
     const notes = notesOf(report, health)
     const next = report.summary.next_text_day_needing_contributions
@@ -50,14 +69,6 @@ export function Shell({
                     <ProjectedBadge model={report.model} />
                     <button
                         type="button"
-                        className="rounded border border-edge px-2 py-1 text-sm hover:bg-surface disabled:opacity-50"
-                        onClick={onReload}
-                        disabled={busy}
-                    >
-                        {busy ? 'refreshing…' : 'reload'}
-                    </button>
-                    <button
-                        type="button"
                         className="rounded border border-edge px-2 py-1 text-sm hover:bg-surface"
                         onClick={onToggleTheme}
                         aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
@@ -68,6 +79,41 @@ export function Shell({
             </header>
 
             <Notice notes={notes} />
+
+            {notice === null ? null : (
+                <p
+                    role="status"
+                    className="rounded border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-amber-300"
+                >
+                    {notice}
+                </p>
+            )}
+
+            <Controls
+                config={config}
+                view={view}
+                refreshing={refreshing}
+                rescanning={rescanning}
+                onChange={onViewChange}
+                onRefresh={onRefresh}
+                onRescan={onRescan}
+            />
+
+            <Graph
+                report={report}
+                palette={config.palette}
+                mode={view.mode}
+                showLetters={view.letters}
+                onOpenDay={onOpenDay}
+            />
+
+            <p className="text-sm text-muted" aria-live="polite">
+                {selected === null ? (
+                    'Pick a day to see what it contains.'
+                ) : (
+                    <SelectedDay report={report} date={selected} />
+                )}
+            </p>
 
             <section aria-label="Progress" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Figure
@@ -96,12 +142,6 @@ export function Shell({
                 ) : null}
             </section>
 
-            <section className="rounded border border-dashed border-edge p-6 text-sm text-muted">
-                The contribution graph lands in M6.3. The data behind it is loaded:{' '}
-                {String(report.days.length)} days, {String(report.grid.columns)} columns,
-                palette {config.palette.l1}…{config.palette.l4}.
-            </section>
-
             <footer className="mt-auto flex flex-wrap gap-4 text-xs text-muted">
                 <span>contribmap {health.version}</span>
                 <span>schema {String(health.schema_version)}</span>
@@ -109,6 +149,22 @@ export function Shell({
                 {config.redact ? <span>redacted</span> : null}
             </footer>
         </div>
+    )
+}
+
+/** The one line about a picked day, until the drawer arrives. */
+function SelectedDay({ report, date }: { report: YearReport; date: string }) {
+    const day = report.days.find((entry) => entry.date === date)
+    if (day === undefined) {
+        return <>{date} is not part of this year.</>
+    }
+    const counted = day.actual?.count ?? 0
+    return (
+        <>
+            <span className="font-medium text-ink">{date}</span> — {String(counted)}{' '}
+            contributions (GitHub) · {String(day.projected.count)} projected ·{' '}
+            {day.role === 'text' ? `text day ${day.target_status ?? 'not yet due'}` : day.role}
+        </>
     )
 }
 

@@ -414,6 +414,7 @@ async fn rescan(State(state): State<Shared>) -> Result<Response, ApiError> {
     document(
         &run,
         &json!({
+            "schema_version": SCHEMA_VERSION,
             "scanned": rebuilt.scanned,
             "errors": rebuilt.errors,
             "duration_ms": u64::try_from(rebuilt.duration.as_millis()).unwrap_or(u64::MAX),
@@ -436,6 +437,7 @@ async fn refresh(State(state): State<Shared>) -> Result<Response, ApiError> {
             document(
                 &run,
                 &json!({
+                    "schema_version": SCHEMA_VERSION,
                     "fetched_at": rebuilt.fetched_at,
                     "requests": rebuilt.requests,
                     "stale": rebuilt.stale,

@@ -116,7 +116,8 @@ describe('when the data arrives', () => {
 
         expect(await screen.findByRole('heading', { name: 'contribmap' })).toBeInTheDocument()
         expect(screen.getByText('still needed')).toBeInTheDocument()
-        expect(screen.getByText('projected')).toBeInTheDocument()
+        // The badge names the model, and says it is an estimate.
+        expect(screen.getByTitle(/Projected by .*: historical fit/)).toBeInTheDocument()
     })
 
     it('sends the token as a bearer header', async () => {

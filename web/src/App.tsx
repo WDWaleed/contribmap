@@ -5,9 +5,13 @@
  * once — in `main.tsx`, before React mounts — and a re-render cannot lose it. The
  * fragment is already cleared by then, which is why a reload asks for a new URL
  * rather than quietly working with a token the address bar no longer shows.
+ *
+ * Two kinds of state meet here. `phase` is what the server said. `view` is what
+ * the reader asked to look at, and it lives in the query string so a reload — or
+ * a link — reproduces the page. The query string never carries the token.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { ApiClient, SessionExpiredError, isSchemaMismatch } from './api/client'
@@ -21,6 +25,14 @@ import {
     type PreferenceStore,
     type Theme,
 } from './theme'
+import {
+    DEFAULT_VIEW,
+    apiQuery,
+    parseView,
+    viewQuery,
+    type Overrides,
+    type ViewState,
+} from './lib/view'
 
 /** What the page is showing. */
 type Phase =
@@ -47,12 +59,16 @@ function store(): PreferenceStore | null {
  * means the state write happens at the call site's promise callback, never in an
  * effect body.
  */
-async function readAll(client: ApiClient): Promise<Phase> {
+async function readAll(
+    client: ApiClient,
+    query: Record<string, string>,
+    signal?: AbortSignal,
+): Promise<Phase> {
     try {
         const [health, config, report] = await Promise.all([
             client.health(),
             client.config(),
-            client.year(),
+            client.year(query, signal),
         ])
         return { kind: 'ready', health, config, report }
     } catch (error) {
@@ -69,14 +85,34 @@ async function readAll(client: ApiClient): Promise<Phase> {
     }
 }
 
+/** Whether two override sets would ask the server for the same thing. */
+function sameOverrides(one: Overrides, two: Overrides): boolean {
+    return JSON.stringify(one) === JSON.stringify(two)
+}
+
+/** A message for a failure the page can show without leaving the report. */
+function messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : 'the request failed'
+}
+
 /** The app. */
 export function App({ token }: { token: string | null }) {
     const client = useMemo(() => (token === null ? null : new ApiClient('', token)), [token])
     const [phase, setPhase] = useState<Phase>(() =>
         token === null ? { kind: 'no-token' } : { kind: 'loading' },
     )
-    const [busy, setBusy] = useState(false)
     const [theme, setTheme] = useState<Theme>(() => initialTheme(store(), prefersLight()))
+    const [view, setView] = useState<ViewState>(() =>
+        typeof window === 'undefined' ? DEFAULT_VIEW : parseView(window.location.search),
+    )
+    const [refreshing, setRefreshing] = useState(false)
+    const [rescanning, setRescanning] = useState(false)
+    const [notice, setNotice] = useState<string | null>(null)
+    const [selected, setSelected] = useState<string | null>(null)
+    const inFlight = useRef<AbortController | null>(null)
+    // The first load is the only one that may run without a reader's overrides;
+    // capturing them once keeps the effect from re-running on every keystroke.
+    const firstOverrides = useRef(view.overrides)
 
     useEffect(() => {
         applyTheme(document.documentElement, theme)
@@ -91,28 +127,30 @@ export function App({ token }: { token: string | null }) {
             return
         }
         let live = true
-        void readAll(client).then((next) => {
-            if (live) {
-                setPhase(next)
+        const overrides = firstOverrides.current
+        void (async () => {
+            const asked = await readAll(client, apiQuery(overrides))
+            if (!live) {
+                return
             }
-        })
+            // A shared link may name a setting this server was not started with.
+            // That is a refusal about the *request*, not a broken page: load the
+            // server's own answer and say what it could not do.
+            if (asked.kind === 'failed' && Object.keys(overrides).length > 0) {
+                const plain = await readAll(client, {})
+                if (!live) {
+                    return
+                }
+                setNotice(asked.message)
+                setPhase(plain)
+                return
+            }
+            setPhase(asked)
+        })()
         return () => {
             live = false
         }
     }, [client])
-
-    /** Reload from the button: the report stays readable while the request is in flight. */
-    const reload = () => {
-        if (client === null) {
-            return
-        }
-        setBusy(true)
-        void readAll(client)
-            .then(setPhase)
-            .finally(() => {
-                setBusy(false)
-            })
-    }
 
     // The configured palette is what projected, plan and diff cells use (D12).
     // Actual cells carry GitHub's own colour, so overriding these variables cannot
@@ -127,6 +165,75 @@ export function App({ token }: { token: string | null }) {
             root.style.setProperty(`--${level}`, palette[level])
         }
     }, [palette])
+
+    /** Asks the server for a different answer, cancelling the one in flight. */
+    async function refetch(overrides: Overrides) {
+        if (client === null) {
+            return
+        }
+        inFlight.current?.abort()
+        const controller = new AbortController()
+        inFlight.current = controller
+        setNotice(null)
+        try {
+            const report = await client.year(apiQuery(overrides), controller.signal)
+            setPhase((current) => (current.kind === 'ready' ? { ...current, report } : current))
+        } catch (error) {
+            if (controller.signal.aborted) {
+                return
+            }
+            if (error instanceof SessionExpiredError) {
+                setPhase({ kind: 'expired' })
+                return
+            }
+            // `unsupported_override` lands here: the server names the setting it
+            // could not change, which is the whole message the reader needs.
+            setNotice(messageOf(error))
+        }
+    }
+
+    /** Applies a view change, mirrors it in the URL, and refetches if it asks for one. */
+    function changeView(next: ViewState) {
+        setView(next)
+        window.history.replaceState(null, '', `${window.location.pathname}${viewQuery(next)}`)
+        if (!sameOverrides(next.overrides, view.overrides)) {
+            void refetch(next.overrides)
+        }
+    }
+
+    /** Refreshes GitHub's figures, then re-reads the year. */
+    async function refresh() {
+        if (client === null) {
+            return
+        }
+        setRefreshing(true)
+        setNotice(null)
+        try {
+            await client.refresh()
+            await refetch(view.overrides)
+        } catch (error) {
+            setNotice(messageOf(error))
+        } finally {
+            setRefreshing(false)
+        }
+    }
+
+    /** Rescans the clones, then re-reads the year. */
+    async function rescan() {
+        if (client === null) {
+            return
+        }
+        setRescanning(true)
+        setNotice(null)
+        try {
+            await client.rescan()
+            await refetch(view.overrides)
+        } catch (error) {
+            setNotice(messageOf(error))
+        } finally {
+            setRescanning(false)
+        }
+    }
 
     if (phase.kind === 'no-token') {
         return (
@@ -173,7 +280,12 @@ export function App({ token }: { token: string | null }) {
                     className="mt-3 rounded border border-edge px-3 py-1 text-sm hover:bg-surface"
                     onClick={() => {
                         setPhase({ kind: 'loading' })
-                        reload()
+                        void (async () => {
+                            if (client === null) {
+                                return
+                            }
+                            setPhase(await readAll(client, apiQuery(view.overrides)))
+                        })()
                     }}
                 >
                     try again
@@ -188,11 +300,22 @@ export function App({ token }: { token: string | null }) {
             config={phase.config}
             report={phase.report}
             theme={theme}
-            busy={busy}
+            view={view}
+            refreshing={refreshing}
+            rescanning={rescanning}
+            notice={notice}
+            selected={selected}
             onToggleTheme={() => {
                 setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
             }}
-            onReload={reload}
+            onViewChange={changeView}
+            onRefresh={() => {
+                void refresh()
+            }}
+            onRescan={() => {
+                void rescan()
+            }}
+            onOpenDay={setSelected}
         />
     )
 }
