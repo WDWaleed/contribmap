@@ -9,6 +9,7 @@
 //!
 //! Modules are added milestone by milestone.
 
+pub mod analysis;
 pub mod calendar;
 pub mod calibrate;
 pub mod clock;

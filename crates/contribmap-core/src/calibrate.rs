@@ -125,6 +125,8 @@ pub struct Calibration {
     pub confusion: Vec<ConfusionRow>,
     /// How many active days were evaluated.
     pub days_evaluated: usize,
+    /// The highest count among the calibration's active days.
+    pub max_count: u32,
     /// What could be established.
     pub status: Status,
 }
@@ -146,6 +148,7 @@ impl Calibration {
             candidates: Vec::new(),
             confusion: Vec::new(),
             days_evaluated: active_days,
+            max_count: 0,
             status,
         }
     }
@@ -253,6 +256,7 @@ pub fn calibrate(calendar: &ActualCalendar, target: u32, today: NaiveDate) -> Ca
             })
             .collect(),
         days_evaluated: days.len(),
+        max_count: days.iter().map(|day| day.count).max().unwrap_or(0),
         status: if holdout_available {
             Status::Ok
         } else {
