@@ -9,3 +9,4 @@ pub mod experiment;
 pub mod fake_github;
 pub mod gh;
 pub mod repo;
+pub mod scale;

@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, NaiveDate};
 use rayon::prelude::*;
 
-use crate::local::cache::{fingerprint, ScanCache};
+use crate::local::cache::{digest_bytes, fingerprint, FingerprintInput, ScanCache};
 use crate::local::classify::{assemble, gather, ScanInput};
-use crate::local::discover::Matched;
+use crate::local::discover::{decide_default, DefaultRef, Matched, Refs};
 use crate::local::git::{GitError, GitRunner};
 use crate::model::{CommitRecord, RepoId, RepoKey};
 
@@ -110,6 +110,178 @@ impl ScanResult {
 /// Called once per finished repository with its name and how many are done.
 pub type Progress<'a> = &'a (dyn Fn(&str, usize, usize) + Sync);
 
+/// What a scan asks a clone before it reads the log (M8.2).
+///
+/// Three cheap questions, asked once and shared by everything that needs the
+/// answer: the refs (which decide the default branch and the cache key), the
+/// shallow file (which decides completeness and the cache key), and the grafts
+/// file. Asking them twice — once to build the fingerprint, once to scan — cost
+/// more than the scan they were protecting.
+#[derive(Debug, Clone, Default)]
+pub struct Probe {
+    /// The clone's refs, or `None` when git could not read them.
+    pub refs: Option<Refs>,
+    /// The default branch the refs imply.
+    pub default: Option<DefaultRef>,
+    /// Branches whose commits are classified rather than counted twice, kept so
+    /// the key can name them without the caller repeating itself.
+    extra_branches: Vec<String>,
+    /// The shallow file, when the clone has one.
+    shallow: Shallow,
+}
+
+/// A clone's shallow file, read once.
+#[derive(Debug, Clone, Default)]
+struct Shallow {
+    /// The digest of the file; `None` when the clone is not shallow.
+    digest: Option<String>,
+    /// The earliest date among the commits at the boundary.
+    earliest: Option<NaiveDate>,
+    /// Whether `<git-dir>/info/grafts` exists, which rewrites the parent graph.
+    grafts: bool,
+}
+
+impl Probe {
+    /// Asks the three questions.
+    ///
+    /// The shallow file is found with `git rev-parse --git-path` twice in **one**
+    /// invocation, and whether the clone is shallow is decided by that file
+    /// rather than by `--is-shallow-repository`: git decides it the same way, so
+    /// the extra process was spent asking git to read a file that is already open.
+    #[must_use]
+    pub fn read(
+        path: &std::path::Path,
+        github_default: Option<&str>,
+        extra_branches: &[String],
+        runner: &GitRunner,
+    ) -> Self {
+        let refs = Refs::read(path, runner);
+        let default = refs
+            .as_ref()
+            .and_then(|refs| decide_default(refs, github_default, path, runner));
+        Probe {
+            refs,
+            default,
+            extra_branches: extra_branches.to_vec(),
+            shallow: Shallow::read(path, runner),
+        }
+    }
+
+    /// How much of the clone is readable (D25a).
+    #[must_use]
+    pub fn completeness(&self) -> ScanCompleteness {
+        if self.shallow.digest.is_none() {
+            return ScanCompleteness::Complete;
+        }
+        // Shallow but the boundary cannot be dated: the honest answer is the
+        // epoch, which says "trust nothing before the data you have".
+        ScanCompleteness::Partial {
+            complete_from: self.shallow.earliest.unwrap_or(NaiveDate::MIN),
+        }
+    }
+
+    /// The cache key for this probe, or `None` when it must not be cached.
+    ///
+    /// Unreadable refs produce no key: a scan that cannot see the refs cannot
+    /// know whether the entry it would read is still true, and a wrong hit is
+    /// the one failure a cache like this must not have.
+    #[must_use]
+    pub fn key(&self, git_version: &str, github_default: Option<&str>) -> Option<String> {
+        Some(fingerprint(&FingerprintInput {
+            git_version,
+            refs: self.refs.as_ref()?,
+            shallow: self.shallow.digest.as_deref(),
+            grafts: self.shallow.grafts,
+            default: self.default.as_ref(),
+            github_default,
+            extra_branches: &self.extra_branches,
+        }))
+    }
+}
+
+impl Shallow {
+    fn read(path: &std::path::Path, runner: &GitRunner) -> Self {
+        let Ok(output) = runner.run(
+            path,
+            &[
+                "rev-parse",
+                "--git-path",
+                "shallow",
+                "--git-path",
+                "info/grafts",
+            ],
+        ) else {
+            return Shallow::default();
+        };
+
+        let text = output.stdout_lossy();
+        let mut lines = text.lines().map(str::trim);
+        let shallow_file = lines.next().filter(|line| !line.is_empty());
+        let grafts_file = lines.next().filter(|line| !line.is_empty());
+
+        let grafts = grafts_file.is_some_and(|file| resolve(path, file).exists());
+        let empty = Shallow {
+            grafts,
+            ..Shallow::default()
+        };
+
+        let Some(file) = shallow_file else {
+            return empty;
+        };
+        let Ok(bytes) = std::fs::read(resolve(path, file)) else {
+            return empty;
+        };
+        let boundary: Vec<String> = String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect();
+        if boundary.is_empty() {
+            return empty;
+        }
+
+        Shallow {
+            digest: Some(digest_bytes(&bytes)),
+            earliest: earliest_boundary(path, &boundary, runner),
+            grafts,
+        }
+    }
+}
+
+/// `git rev-parse --git-path` answers relative to the working directory when the
+/// repository was named relatively.
+fn resolve(path: &std::path::Path, file: &str) -> std::path::PathBuf {
+    let file = std::path::Path::new(file);
+    if file.is_absolute() {
+        file.to_path_buf()
+    } else {
+        path.join(file)
+    }
+}
+
+/// The earliest date among the commits at the shallow boundary.
+fn earliest_boundary(
+    path: &std::path::Path,
+    boundary: &[String],
+    runner: &GitRunner,
+) -> Option<NaiveDate> {
+    let mut earliest: Option<NaiveDate> = None;
+
+    for sha in boundary {
+        let Ok(output) = runner.run(path, &["show", "-s", "--format=%aI", sha]) else {
+            continue;
+        };
+        let Ok(stamp) = DateTime::parse_from_rfc3339(output.stdout_lossy().trim()) else {
+            continue;
+        };
+        let date = stamp.date_naive();
+        earliest = Some(earliest.map_or(date, |current| current.min(date)));
+    }
+
+    earliest
+}
+
 /// What to scan and how.
 pub struct ScanRequest<'a> {
     /// The clones to scan, already matched against GitHub.
@@ -120,7 +292,8 @@ pub struct ScanRequest<'a> {
     pub count_merge_commits: bool,
     /// Branches classified rather than counted twice.
     pub extra_branches: &'a [String],
-    /// How many repositories to scan at once.
+    /// How many repositories to scan at once; `None` (or `0`) uses D25's
+    /// default, `min(cores, 8)`.
     pub jobs: Option<usize>,
     /// The viewer's login.
     pub viewer_login: &'a str,
@@ -175,12 +348,20 @@ pub fn scan(
 
     let runner = runner.clone().with_timeout(request.timeout);
 
+    // One version, not one per repository: the fingerprint hashes it, and it
+    // cannot change during a run (M8.2).
+    let git_version = git_version(&runner);
+
+    // `--jobs` is documented as repositories scanned *in parallel*, and D25
+    // fixes the default at `min(cores, 8)`. The old code passed
+    // `jobs.unwrap_or(0).max(1)`, which turned the default into one thread: every
+    // scan before M8.2 was serial (M8.2).
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(request.jobs.unwrap_or(0).max(1))
+        .num_threads(threads(request.jobs))
         .build();
 
     let scan_one = |matched: &Matched| -> (Vec<CommitRecord>, RepoScan) {
-        let outcome = scan_repository(request, matched, &runner);
+        let outcome = scan_repository(request, matched, &runner, &git_version);
         let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
         if let Some(progress) = progress {
             progress(&matched.clone.display(), finished, total);
@@ -213,6 +394,7 @@ fn scan_repository(
     request: &ScanRequest<'_>,
     matched: &Matched,
     runner: &GitRunner,
+    git_version: &str,
 ) -> (Vec<CommitRecord>, RepoScan) {
     let started = Instant::now();
     let repo = RepoId {
@@ -229,29 +411,31 @@ fn scan_repository(
         }
     }
 
-    let completeness = completeness_of(&matched.clone.path, runner);
-
-    // The gathered scan is the expensive part, and the only part worth caching.
+    // Everything cheap is asked once here: the refs, the default branch they
+    // imply, the shallow file and the grafts. The cache key and the scan need the
+    // same answers, and asking for them twice was the largest cost of a warm run.
     let github_default = matched
         .repo
         .as_ref()
         .and_then(|repo| repo.default_branch.as_deref());
-    let key = request.cache.map(|_| {
-        fingerprint(
-            &matched.clone.path,
-            runner,
-            github_default,
-            request.extra_branches,
-        )
-    });
+    let probe = Probe::read(
+        &matched.clone.path,
+        github_default,
+        request.extra_branches,
+        runner,
+    );
+    let completeness = probe.completeness();
+    let key = request
+        .cache
+        .and_then(|_| probe.key(git_version, github_default));
 
     let gathered = match key.as_ref().and_then(|key| request.cache?.load(key)) {
         Some(cached) => cached,
         None => match gather(
             &matched.clone.path,
-            github_default,
             request.extra_branches,
             runner,
+            probe.default.clone(),
         ) {
             Ok(gathered) => {
                 // A partial or failed scan is never stored: a broken run must not
@@ -313,56 +497,27 @@ fn scan_repository(
     )
 }
 
-/// Whether the clone is shallow, and from when it can speak (D25a).
-fn completeness_of(path: &std::path::Path, runner: &GitRunner) -> ScanCompleteness {
-    let shallow = runner
-        .run(path, &["rev-parse", "--is-shallow-repository"])
-        .map(|output| output.stdout_lossy().trim() == "true")
-        .unwrap_or(false);
-
-    if !shallow {
-        return ScanCompleteness::Complete;
-    }
-
-    match shallow_boundary(path, runner) {
-        Some(complete_from) => ScanCompleteness::Partial { complete_from },
-        // Shallow but the boundary cannot be dated: the honest answer is the
-        // epoch, which says "trust nothing before the data you have".
-        None => ScanCompleteness::Partial {
-            complete_from: NaiveDate::MIN,
-        },
+/// How many repositories to scan at once (D25).
+///
+/// `jobs` when the user named one, otherwise `min(cores, 8)`: the cap keeps a
+/// machine with many cores from starting a hundred `git` processes at once,
+/// where the gain flattens and the memory does not.
+fn threads(requested: Option<usize>) -> usize {
+    match requested {
+        Some(count) if count > 0 => count,
+        _ => std::thread::available_parallelism().map_or(1, |count| count.get().min(8)),
     }
 }
 
-/// The earliest date among the commits at the shallow boundary.
-fn shallow_boundary(path: &std::path::Path, runner: &GitRunner) -> Option<NaiveDate> {
-    let file = runner
-        .run(path, &["rev-parse", "--git-path", "shallow"])
-        .ok()?
-        .stdout_lossy()
-        .trim()
-        .to_string();
-    let file = if std::path::Path::new(&file).is_absolute() {
-        std::path::PathBuf::from(file)
-    } else {
-        path.join(file)
-    };
-
-    let text = std::fs::read_to_string(file).ok()?;
-    let mut earliest: Option<NaiveDate> = None;
-
-    for sha in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        let Ok(output) = runner.run(path, &["show", "-s", "--format=%aI", sha]) else {
-            continue;
-        };
-        let Ok(stamp) = DateTime::parse_from_rfc3339(output.stdout_lossy().trim()) else {
-            continue;
-        };
-        let date = stamp.date_naive();
-        earliest = Some(earliest.map_or(date, |current| current.min(date)));
-    }
-
-    earliest
+/// `git --version`, asked once per scan.
+///
+/// A version that cannot be read is recorded as such rather than left empty: two
+/// different unreadable versions must not share a fingerprint by accident.
+fn git_version(runner: &GitRunner) -> String {
+    runner
+        .run(std::path::Path::new("."), &["--version"])
+        .map(|output| output.stdout_lossy().trim().to_string())
+        .unwrap_or_else(|error| format!("<unreadable: {error}>"))
 }
 
 /// A `git` failure that stopped one repository, for tests and reports.
@@ -535,6 +690,17 @@ mod tests {
         assert_eq!(result.failed_repos().count(), 1);
         assert_eq!(result.countable().count(), 1, "the good one was scanned");
         assert!(!result.repos[1].errors.is_empty());
+    }
+
+    #[test]
+    fn the_default_parallelism_is_decision_25s() {
+        // `--jobs` absent used to mean one thread, so every scan was serial
+        // however many cores the machine had.
+        let cores = std::thread::available_parallelism().map_or(1, |count| count.get());
+        assert_eq!(threads(None), cores.min(8));
+        assert_eq!(threads(Some(0)), cores.min(8), "zero is not a thread count");
+        assert_eq!(threads(Some(3)), 3, "a named count is used as given");
+        assert!(threads(None) >= 1);
     }
 
     #[test]

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::local::git::{GitError, GitRunner};
@@ -300,27 +301,38 @@ impl Clone {
 ///
 /// Two paths that share a git common directory are the same repository; the main
 /// working tree (the one whose `.git` is a directory) wins.
+///
+/// Each path costs two `git` processes and the answers do not depend on each
+/// other, so they are asked in parallel and folded in the order the walk found
+/// them: a disk with two hundred clones used to spend nine seconds here, one
+/// process at a time, before the scan it was preparing had started (M8.2).
 #[must_use]
 pub fn read_clones(paths: &[PathBuf], runner: &GitRunner) -> Vec<Clone> {
+    let found: Vec<(String, Clone)> = paths
+        .par_iter()
+        .map(|path| {
+            let common = common_dir(path, runner).unwrap_or_else(|| path.display().to_string());
+            (common, describe(path, runner))
+        })
+        .collect();
+
     let mut by_common: BTreeMap<String, Clone> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
 
-    for path in paths {
-        let common = common_dir(path, runner).unwrap_or_else(|| path.display().to_string());
-        let candidate = describe(path, runner);
-
-        match by_common.get(&common) {
-            Some(existing) if existing.path.join(".git").is_dir() => continue,
-            Some(_) => {
-                // The one already kept is a linked worktree and this is the main
-                // tree; keep this one instead, in its place in the order.
-                by_common.insert(common, candidate);
-            }
-            None => {
-                order.push(common.clone());
-                by_common.insert(common, candidate);
-            }
+    for (common, candidate) in found {
+        if by_common
+            .get(&common)
+            .is_some_and(|existing| existing.path.join(".git").is_dir())
+        {
+            continue;
         }
+        // Either nothing was kept for this common directory, or what was kept is
+        // a linked worktree and this is the main tree: keep this one instead, in
+        // the same place in the order.
+        if !by_common.contains_key(&common) {
+            order.push(common.clone());
+        }
+        by_common.insert(common, candidate);
     }
 
     order
@@ -442,26 +454,122 @@ impl DefaultSource {
     }
 }
 
+/// A clone's refs, read in one `git` call (M8.2).
+///
+/// Whether a reference exists, which refs are symbolic and where `origin/HEAD`
+/// points are all questions about one namespace, so they are answered together.
+/// The default-branch search used to ask them one at a time — up to six
+/// `git rev-parse` calls — and then the cache fingerprint asked them all over
+/// again. One `git for-each-ref` answers the lot, and the answer is worth
+/// keeping because the fingerprint needs exactly the same thing.
+///
+/// `%(symref)` is git 2.13 and later; anything older prints an empty field, and
+/// the search then falls through to the next source instead of failing.
+#[derive(Debug, Clone, Default)]
+pub struct Refs {
+    /// Each ref and the object it names, in git's own order.
+    entries: Vec<(String, String)>,
+    /// Symbolic refs and the ref they point at.
+    symrefs: Vec<(String, String)>,
+}
+
+/// `%(refname)`, `%(objectname)` and `%(symref)`, tab-separated.
+///
+/// A refname cannot contain a space (`git check-ref-format`), but a tab is
+/// impossible in one for certain, so tabs separate the fields.
+const REF_FORMAT: &str = "--format=%(refname)%09%(objectname)%09%(symref)";
+
+impl Refs {
+    /// Reads every ref of the repository at `path`.
+    ///
+    /// `None` when git cannot read them at all, which the caller treats as "no
+    /// evidence" rather than as an empty repository.
+    #[must_use]
+    pub fn read(path: &Path, runner: &GitRunner) -> Option<Self> {
+        let output = runner.run(path, &["for-each-ref", REF_FORMAT]).ok()?;
+        let text = output.stdout_lossy();
+        let mut refs = Refs::default();
+
+        for line in text.lines() {
+            let mut fields = line.split('\t');
+            let (Some(name), Some(object)) = (fields.next(), fields.next()) else {
+                continue;
+            };
+            if name.is_empty() {
+                continue;
+            }
+            refs.entries.push((name.to_string(), object.to_string()));
+            if let Some(target) = fields.next().filter(|target| !target.is_empty()) {
+                refs.symrefs.push((name.to_string(), target.to_string()));
+            }
+        }
+
+        Some(refs)
+    }
+
+    /// Whether `reference` exists.
+    #[must_use]
+    pub fn exists(&self, reference: &str) -> bool {
+        self.entries.iter().any(|(name, _)| name == reference)
+    }
+
+    /// Where a symbolic ref points, if it is one.
+    #[must_use]
+    pub fn symref(&self, reference: &str) -> Option<&str> {
+        self.symrefs
+            .iter()
+            .find(|(name, _)| name == reference)
+            .map(|(_, target)| target.as_str())
+    }
+
+    /// The refs as text, for the cache fingerprint.
+    ///
+    /// Sorted, so two runs over the same refs agree byte for byte. Symbolic
+    /// targets are included: a `origin/HEAD` moved from `main` to `trunk` leaves
+    /// every object name untouched but changes what a scan gathers.
+    #[must_use]
+    pub fn digest(&self) -> String {
+        let mut parts: Vec<String> = self
+            .entries
+            .iter()
+            .map(|(name, object)| format!("{name} {object}"))
+            .collect();
+        parts.extend(
+            self.symrefs
+                .iter()
+                .map(|(name, target)| format!("{name} -> {target}")),
+        );
+        parts.sort();
+        parts.join("\n")
+    }
+}
+
 /// Decides a clone's default branch, in the order D8 fixes.
 ///
 /// The last resort — whatever `HEAD` points at — is flagged as a guess, because
-/// on a clone sitting on a feature branch it is simply wrong.
+/// on a clone sitting on a feature branch it is simply wrong. It is the only
+/// branch of this search that still runs `git`.
 #[must_use]
-pub fn default_ref(
-    path: &Path,
+pub fn decide_default(
+    refs: &Refs,
     github_default: Option<&str>,
+    path: &Path,
     runner: &GitRunner,
 ) -> Option<DefaultRef> {
-    if let Some(branch) = origin_head(path, runner) {
+    if let Some(branch) = refs
+        .symref("refs/remotes/origin/HEAD")
+        .and_then(|target| target.strip_prefix("refs/remotes/origin/"))
+        .filter(|branch| !branch.is_empty())
+    {
         return Some(DefaultRef {
-            branch,
+            branch: branch.to_string(),
             source: DefaultSource::OriginHead,
             guess: false,
         });
     }
 
     if let Some(branch) = github_default {
-        if ref_exists(path, &format!("refs/remotes/origin/{branch}"), runner) {
+        if refs.exists(&format!("refs/remotes/origin/{branch}")) {
             return Some(DefaultRef {
                 branch: branch.to_string(),
                 source: DefaultSource::Github,
@@ -476,7 +584,7 @@ pub fn default_ref(
         ("refs/heads/main", DefaultSource::LocalMain),
         ("refs/heads/master", DefaultSource::LocalMaster),
     ] {
-        if ref_exists(path, reference, runner) {
+        if refs.exists(reference) {
             let branch = reference
                 .rsplit('/')
                 .next()
@@ -504,22 +612,18 @@ pub fn default_ref(
     })
 }
 
-fn origin_head(path: &Path, runner: &GitRunner) -> Option<String> {
-    let output = runner
-        .run(
-            path,
-            &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
-        )
-        .ok()?;
-    let text = output.stdout_lossy().trim().to_string();
-    let branch = text.strip_prefix("refs/remotes/origin/")?.to_string();
-    (!branch.is_empty()).then_some(branch)
-}
-
-fn ref_exists(path: &Path, reference: &str, runner: &GitRunner) -> bool {
-    runner
-        .run(path, &["rev-parse", "--verify", "--quiet", reference])
-        .is_ok()
+/// Decides a clone's default branch, reading its refs first.
+///
+/// The convenience form for callers that need nothing else; a scan reads the
+/// refs once and calls [`decide_default`] directly, so it pays for them once.
+#[must_use]
+pub fn default_ref(
+    path: &Path,
+    github_default: Option<&str>,
+    runner: &GitRunner,
+) -> Option<DefaultRef> {
+    let refs = Refs::read(path, runner)?;
+    decide_default(&refs, github_default, path, runner)
 }
 
 /// The cached walk, so a second run does not touch the disk (D17c).

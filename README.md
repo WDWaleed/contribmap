@@ -52,6 +52,8 @@ npm --prefix web run build
 - `docs/experiments.md` — the GitHub behaviour experiments the tool's
   assumptions depend on, and how to run them.
 - `docs/github_verification.md` — the live API verification report.
+- `docs/performance.md` — the measured numbers, how to reproduce them, and where
+  the remaining time goes.
 
 ## Privacy
 

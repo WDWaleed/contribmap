@@ -27,6 +27,12 @@ pub mod reconcile;
 pub mod redactor;
 pub mod report;
 
+/// Measured numbers for the hot paths (M8.2).
+///
+/// Test-only, and `#[ignore]`d: it builds a large fixture and takes minutes.
+#[cfg(test)]
+mod bench;
+
 /// Hooks that exist only in test builds.
 ///
 /// Release builds do not compile this module, so nothing in them can point the

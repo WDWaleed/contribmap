@@ -19,7 +19,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 
 use crate::github::repos::RepoInfo;
-use crate::local::discover::{default_ref, Clone, DefaultSource};
+use crate::local::discover::{default_ref, Clone, DefaultRef, DefaultSource};
 use crate::local::git::{GitError, GitRunner};
 use crate::local::relationship::{relationship, Evidence};
 use crate::model::{CommitRecord, CommitState, Eligibility, Relationship, RepoId, RepoKey};
@@ -56,12 +56,8 @@ pub struct ScanInput<'a> {
 /// [`GitError`] when the log or a `rev-list` cannot be read.
 pub fn scan(input: &ScanInput<'_>, runner: &GitRunner) -> Result<Vec<CommitRecord>, GitError> {
     let github_default = input.repo.and_then(|repo| repo.default_branch.as_deref());
-    let gathered = gather(
-        &input.clone.path,
-        github_default,
-        input.extra_branches,
-        runner,
-    )?;
+    let decided = default_ref(&input.clone.path, github_default, runner);
+    let gathered = gather(&input.clone.path, input.extra_branches, runner, decided)?;
     Ok(assemble(input, gathered))
 }
 
@@ -87,17 +83,21 @@ pub struct Gathered {
 
 /// Asks `git` for the log and the reachability sets.
 ///
+/// The default ref is a parameter rather than something this asks for again: the
+/// caller has already needed it — for the cache fingerprint, or for the probe
+/// that also answers the shallow question — and computing it twice was the
+/// single largest cost of a warm scan (M8.2).
+///
 /// # Errors
 ///
 /// [`GitError`] when the log or a `rev-list` cannot be read.
 pub fn gather(
     path: &Path,
-    github_default: Option<&str>,
     extra_branches: &[String],
     runner: &GitRunner,
+    default: Option<DefaultRef>,
 ) -> Result<Gathered, GitError> {
     let commits = runner.log(path)?;
-    let default = default_ref(path, github_default, runner);
 
     let remote_ref = default.as_ref().and_then(|decided| match decided.source {
         DefaultSource::OriginHead

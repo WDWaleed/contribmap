@@ -432,7 +432,7 @@ pub enum Error {
 }
 
 impl Error {
-    fn io(error: std::io::Error) -> Self {
+    pub(crate) fn io(error: std::io::Error) -> Self {
         Error::Io(error.to_string())
     }
 }

@@ -82,3 +82,33 @@ Regression tests: `a_local_only_run_counts_the_commits_it_finds` and
 `crates/contribmap-cli/tests/commands.rs`, plus
 `without_github_data_every_clone_is_still_scanned` in `discover.rs`.
 
+
+## 3. The scan cache saved calls but not time
+
+**Seen:** with a warm scan cache, a scan of 50 repositories still cost 700 `git`
+calls against 1000 for a cold one — and took *longer* (33.9 s against 20.5 s in
+the same session). The cache was hitting; it was simply not saving what mattered.
+
+**Why:** the fingerprint hashed fourteen `git` calls per repository, of which
+eleven re-asked questions the scan had already answered, and the default branch
+was decided twice — once for the fingerprint, once for the scan. `git log`, the
+one call worth avoiding, was a single call of twenty. On top of that,
+`num_threads(jobs.unwrap_or(0).max(1))` turned rayon's "one per core" into one
+thread, so every scan was serial, against D25's stated `min(cores, 8)`.
+
+**What a fix would touch:** `local/cache.rs` (the fingerprint),
+`local/discover.rs` (`Refs`, `decide_default`, `read_clones`), `local/scan.rs`
+(`Probe`, `threads`).
+
+**Status:** **fixed in M8.2 (2027-01-23)**. The fingerprint is now a pure function
+of data the scan has already read and makes no `git` call; the refs are read once
+with `%(symref)` and the default branch decided from that snapshot; the shallow
+file is read once and answers completeness and the fingerprint together; the
+clones are read in parallel; `git --version` is asked once per scan. A cold scan
+is 4 calls per repository and a hit is 2, and the whole run went from 47.1 s to
+4.67 s on the benchmark fixture. The measurements and the reasoning are in
+[`performance.md`](performance.md).
+
+One test changed meaning rather than speed: the remote URL is **not** part of the
+fingerprint, because `gather` reads ref names and matching decides the repository
+on every run. `extra_branches_are_an_input_and_the_remote_url_is_not` says so.
