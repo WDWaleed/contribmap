@@ -74,6 +74,8 @@ when the plan is not being met, and `serve` opens the local web interface.
   "actual" and "projected" mean, eligibility, completeness states, the caches,
   calibration and a worked example.
 - [`docs/api.md`](docs/api.md) — the local HTTP API.
+- [`docs/release_checklist.md`](docs/release_checklist.md) — the order a
+  release follows, from the version bump to publishing the draft.
 - [`docs/performance.md`](docs/performance.md) — the measured numbers and how to
   reproduce them.
 - [`docs/threat_model.md`](docs/threat_model.md) — what the tool protects

@@ -30,9 +30,16 @@ pub fn run(
 
     let body = match format {
         ExportFormat::Json => {
-            let document =
-                run.redacted_json(&serde_json::to_value(run.report()).unwrap_or_default());
-            serde_json::to_string_pretty(&document).unwrap_or_default() + "\n"
+            // Unredacted, the document is the `YearReport` exactly as declared —
+            // the order the golden and `/api/year` carry. Redaction walks the
+            // parsed value, which puts the keys in name order (docs/api.md).
+            if run.config.redact {
+                let document =
+                    run.redacted_json(&serde_json::to_value(run.report()).unwrap_or_default());
+                serde_json::to_string_pretty(&document).unwrap_or_default() + "\n"
+            } else {
+                contribmap_core::report::to_json(&run.report()).unwrap_or_default()
+            }
         }
         ExportFormat::Csv => csv(&run),
     };

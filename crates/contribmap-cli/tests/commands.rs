@@ -196,6 +196,59 @@ fn export_writes_csv_and_refuses_to_overwrite_without_force() {
 }
 
 #[test]
+fn export_json_keeps_the_report_order_rather_than_alphabetical_order() {
+    // Regression (M9.3): `export --json` round-tripped the report through a
+    // `serde_json::Value`, whose map sorts the keys. `/api/year` and the golden
+    // `year_report.json` carry the order the struct declares, so the exported
+    // file and the server's document disagreed byte for byte.
+    let dir = TempDir::new().expect("a temp dir");
+    let config = local_config(dir.path());
+    let output = contribmap(dir.path())
+        .args(["export", "--format", "json", "--config"])
+        .arg(&config)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(output).expect("the export is UTF-8");
+
+    let at = |key: &str| {
+        text.lines()
+            .position(|line| line.starts_with(&format!("  \"{key}\":")))
+            .unwrap_or_else(|| panic!("the export has no top-level {key}"))
+    };
+    let order = [
+        "schema_version",
+        "year",
+        "source",
+        "generated_at",
+        "stale",
+        "viewer",
+        "breakdown",
+        "local_scan",
+        "grid",
+        "model",
+        "target",
+        "days",
+        "summary",
+        "repos_on_text_days",
+        "warnings",
+        "not_cloned",
+        "ignored",
+        "scan_errors",
+    ];
+    for pair in order.windows(2) {
+        assert!(
+            at(pair[0]) < at(pair[1]),
+            "{} should come before {} in the exported document",
+            pair[0],
+            pair[1]
+        );
+    }
+}
+
+#[test]
 fn check_passes_when_nothing_is_critical() {
     let dir = TempDir::new().expect("a temp dir");
     let config = local_config(dir.path());

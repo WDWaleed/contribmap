@@ -89,7 +89,12 @@ pub fn fetch_cached(
         scopes,
     } = options;
     let mut freshness = Freshness::Fresh;
-    let calendar = run(
+    // A cache hit keeps the moment the data was actually fetched: `fetched_at`
+    // is "when the data was fetched" (calendar.rs), and re-stamping it with
+    // `now` made a cached report claim to be seconds old. The oldest window
+    // wins, so the age shown is never younger than the data (M9.3).
+    let mut fetched_at = now;
+    let mut calendar = run(
         |document, variables| {
             let key = Key {
                 name: "calendar".to_string(),
@@ -101,6 +106,7 @@ pub fn fetch_cached(
             };
             let cached = cached_query(client, cache, &key, ttl, now, refresh)?;
             freshness = worst(freshness, cached.freshness);
+            fetched_at = fetched_at.min(cached.fetched_at);
             Ok((cached.data, None))
         },
         year,
@@ -108,6 +114,8 @@ pub fn fetch_cached(
         MAX_SPAN_DAYS,
         scopes.to_vec(),
     )?;
+    calendar.fetched_at = fetched_at;
+    calendar.stale = freshness.is_stale();
     Ok((calendar, freshness))
 }
 
@@ -651,5 +659,60 @@ mod tests {
         let calendar = fetch(&client(&server), 2027, now()).expect("a calendar");
 
         assert_eq!(calendar.scopes, vec!["read:user", "repo"]);
+    }
+
+    #[test]
+    fn a_cache_hit_keeps_the_moment_the_data_was_fetched() {
+        // Regression (M9.3): `fetch_cached` stamped `now` on a hit, so a cached
+        // report claimed its GitHub figures were seconds old, and two runs that
+        // shared a cache disagreed on `generated_at` — `export --json` and
+        // `/api/year` were no longer the same document byte for byte.
+        use crate::github::cache::ApiCache;
+
+        let dir = tempfile::TempDir::new().expect("a temp dir");
+        let server = FakeGitHub::start(vec![year_ends()]).expect("server");
+        let cache = ApiCache::open(dir.path(), &Secret::new(TOKEN)).expect("a cache");
+
+        let earlier = DateTime::parse_from_rfc3339("2026-12-07T09:00:00Z")
+            .expect("a timestamp")
+            .to_utc();
+        let later = DateTime::parse_from_rfc3339("2026-12-07T09:05:00Z")
+            .expect("a timestamp")
+            .to_utc();
+
+        let (first, freshness) = fetch_cached(
+            &client(&server),
+            2027,
+            CacheOptions {
+                cache: Some(&cache),
+                now: earlier,
+                refresh: false,
+                ttl: Wait::from_secs(3_600),
+                scopes: &[],
+            },
+        )
+        .expect("a calendar");
+        assert_eq!(first.fetched_at, earlier);
+        assert!(!freshness.is_stale());
+
+        let (second, freshness) = fetch_cached(
+            &client(&server),
+            2027,
+            CacheOptions {
+                cache: Some(&cache),
+                now: later,
+                refresh: false,
+                ttl: Wait::from_secs(3_600),
+                scopes: &[],
+            },
+        )
+        .expect("a calendar");
+
+        assert_eq!(
+            second.fetched_at, earlier,
+            "a cache hit must keep the time the data was fetched, not the time of this run"
+        );
+        assert_eq!(second.total, first.total);
+        assert!(!freshness.is_stale());
     }
 }
