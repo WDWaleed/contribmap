@@ -9,12 +9,13 @@
 //! the offset here would move commits across midnight.
 
 use chrono::{DateTime, FixedOffset};
+use serde::{Deserialize, Serialize};
 
 /// The field separator the format uses.
 const FIELD: char = '\u{1f}';
 
 /// One commit exactly as the log printed it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RawCommit {
     /// The full hash.
     pub sha: String,

@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, NaiveDate};
 use rayon::prelude::*;
 
-use crate::local::classify::{scan as classify_repo, ScanInput};
+use crate::local::cache::{fingerprint, ScanCache};
+use crate::local::classify::{assemble, gather, ScanInput};
 use crate::local::discover::Matched;
 use crate::local::git::{GitError, GitRunner};
 use crate::model::{CommitRecord, RepoId, RepoKey};
@@ -137,6 +138,8 @@ pub struct ScanRequest<'a> {
     pub timeout: Duration,
     /// Directories the walk could not read.
     pub walk_errors: &'a [String],
+    /// The scan cache, or `None` for `--no-cache`.
+    pub cache: Option<&'a ScanCache>,
 }
 
 impl ScanRequest<'_> {
@@ -228,23 +231,53 @@ fn scan_repository(
 
     let completeness = completeness_of(&matched.clone.path, runner);
 
-    let commits = match classify_repo(&request.input(matched), runner) {
-        Ok(commits) => commits,
-        Err(error) => {
-            errors.push(error.to_string());
-            return (
-                Vec::new(),
-                RepoScan {
-                    repo,
-                    completeness: ScanCompleteness::Failed(error.to_string()),
-                    errors,
-                    duration: started.elapsed(),
-                    ignored_email: 0,
-                    ignored_merge: 0,
-                },
-            );
-        }
+    // The gathered scan is the expensive part, and the only part worth caching.
+    let github_default = Some(matched.repo.default_branch.as_deref()).and_then(|value| value);
+    let key = request.cache.map(|_| {
+        fingerprint(
+            &matched.clone.path,
+            runner,
+            github_default,
+            request.extra_branches,
+        )
+    });
+
+    let gathered = match key.as_ref().and_then(|key| request.cache?.load(key)) {
+        Some(cached) => cached,
+        None => match gather(
+            &matched.clone.path,
+            github_default,
+            request.extra_branches,
+            runner,
+        ) {
+            Ok(gathered) => {
+                // A partial or failed scan is never stored: a broken run must not
+                // become a later hit.
+                if completeness == ScanCompleteness::Complete {
+                    if let (Some(cache), Some(key)) = (request.cache, key.as_ref()) {
+                        let _ = cache.store(key, &gathered);
+                    }
+                }
+                gathered
+            }
+            Err(error) => {
+                errors.push(error.to_string());
+                return (
+                    Vec::new(),
+                    RepoScan {
+                        repo,
+                        completeness: ScanCompleteness::Failed(error.to_string()),
+                        errors,
+                        duration: started.elapsed(),
+                        ignored_email: 0,
+                        ignored_merge: 0,
+                    },
+                );
+            }
+        },
     };
+
+    let commits = assemble(&request.input(matched), gathered);
 
     let mut kept = Vec::with_capacity(commits.len());
     let mut ignored_email = 0;
@@ -393,6 +426,7 @@ mod tests {
             fetch: false,
             timeout: Duration::from_secs(60),
             walk_errors: &[],
+            cache: None,
         }
     }
 
@@ -571,6 +605,61 @@ mod tests {
         assert!(with.commits.iter().any(|commit| commit.is_merge));
         assert!(!without.commits.iter().any(|commit| commit.is_merge));
         assert_eq!(without.repos[0].ignored_merge, 1);
+    }
+
+    #[test]
+    fn a_second_scan_of_an_unchanged_repository_uses_the_cache() {
+        let (repo, matched) = pushed();
+        repo.commit_at("more", "2026-12-02T10:00:00+00:00")
+            .expect("a commit");
+        let clones = vec![matched];
+        let emails = vec![EMAIL.to_string()];
+        let forks = BTreeSet::new();
+        let issues = BTreeSet::new();
+        let dir = tempfile::TempDir::new().expect("a directory");
+        let cache = ScanCache::open(dir.path().join("scan"));
+        let runner = GitRunner::default();
+
+        let mut with_cache = request(&clones, &emails, &forks, &issues);
+        with_cache.cache = Some(&cache);
+
+        let first = scan(&with_cache, &runner, None);
+        let first_calls = runner.calls();
+        let second = scan(&with_cache, &runner, None);
+        let second_calls = runner.calls() - first_calls;
+
+        assert_eq!(first.commits.len(), second.commits.len());
+        assert_eq!(cache.len(), 1, "one entry per repository");
+        assert!(
+            second_calls < first_calls,
+            "the cached scan asked git {second_calls} times against {first_calls} for the full one"
+        );
+    }
+
+    #[test]
+    fn a_failed_scan_is_never_cached() {
+        let (_repo, good) = pushed();
+        let broken = Matched {
+            clone: Clone {
+                path: std::path::PathBuf::from("this-path-does-not-exist"),
+                remote: None,
+                key: None,
+            },
+            ..good.clone()
+        };
+        let clones = vec![broken];
+        let emails = vec![EMAIL.to_string()];
+        let forks = BTreeSet::new();
+        let issues = BTreeSet::new();
+        let dir = tempfile::TempDir::new().expect("a directory");
+        let cache = ScanCache::open(dir.path().join("scan"));
+
+        let mut with_cache = request(&clones, &emails, &forks, &issues);
+        with_cache.cache = Some(&cache);
+        let result = scan(&with_cache, &GitRunner::default(), None);
+
+        assert_eq!(result.failed_repos().count(), 1);
+        assert!(cache.is_empty(), "a failure must not become a hit");
     }
 
     #[test]

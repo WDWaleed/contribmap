@@ -55,13 +55,48 @@ pub struct ScanInput<'a> {
 ///
 /// [`GitError`] when the log or a `rev-list` cannot be read.
 pub fn scan(input: &ScanInput<'_>, runner: &GitRunner) -> Result<Vec<CommitRecord>, GitError> {
-    let path = &input.clone.path;
-    let commits = runner.log(path)?;
-    if commits.is_empty() {
-        return Ok(Vec::new());
-    }
-
     let github_default = input.repo.and_then(|repo| repo.default_branch.as_deref());
+    let gathered = gather(
+        &input.clone.path,
+        github_default,
+        input.extra_branches,
+        runner,
+    )?;
+    Ok(assemble(input, gathered))
+}
+
+/// Everything a scan has to ask `git` for: the log and the reachability sets.
+///
+/// Kept apart from [`assemble`] because this is the expensive half and the only
+/// half worth caching: the classification below depends on inputs — the address
+/// list, the matched repository, the viewer's evidence — that change without the
+/// repository changing.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct Gathered {
+    /// Every commit the log returned.
+    pub commits: Vec<crate::local::git::RawCommit>,
+    /// The default ref that was decided, and how.
+    pub default: Option<crate::local::discover::DefaultRef>,
+    /// Commits reachable from the remote's default ref.
+    pub remote: BTreeSet<String>,
+    /// Commits reachable from the local default branch.
+    pub local: BTreeSet<String>,
+    /// Commits reachable from each extra projection branch.
+    pub extra: Vec<BTreeSet<String>>,
+}
+
+/// Asks `git` for the log and the reachability sets.
+///
+/// # Errors
+///
+/// [`GitError`] when the log or a `rev-list` cannot be read.
+pub fn gather(
+    path: &Path,
+    github_default: Option<&str>,
+    extra_branches: &[String],
+    runner: &GitRunner,
+) -> Result<Gathered, GitError> {
+    let commits = runner.log(path)?;
     let default = default_ref(path, github_default, runner);
 
     let remote_ref = default.as_ref().and_then(|decided| match decided.source {
@@ -75,22 +110,37 @@ pub fn scan(input: &ScanInput<'_>, runner: &GitRunner) -> Result<Vec<CommitRecor
         .as_ref()
         .map(|decided| format!("refs/heads/{}", decided.branch));
 
-    let remote_set = remote_ref
+    let remote = remote_ref
         .as_deref()
         .map(|reference| rev_list(path, reference, runner))
         .unwrap_or_default();
-    let local_set = local_ref
+    let local = local_ref
         .as_deref()
         .map(|reference| rev_list(path, reference, runner))
         .unwrap_or_default();
-
-    // Branches the user listed as classification aids: their commits are on a
-    // branch GitHub has already counted, but that never *establishes* anything.
-    let extra_sets: Vec<BTreeSet<String>> = input
-        .extra_branches
+    let extra = extra_branches
         .iter()
         .map(|branch| rev_list(path, &format!("refs/remotes/origin/{branch}"), runner))
         .collect();
+
+    Ok(Gathered {
+        commits,
+        default,
+        remote,
+        local,
+        extra,
+    })
+}
+
+/// Turns the gathered parts into records, applying the four conditions.
+#[must_use]
+pub fn assemble(input: &ScanInput<'_>, gathered: Gathered) -> Vec<CommitRecord> {
+    if gathered.commits.is_empty() {
+        return Vec::new();
+    }
+
+    let github_default = input.repo.and_then(|repo| repo.default_branch.as_deref());
+    let default = gathered.default;
 
     // A default branch that is only a local guess, or that disagrees with
     // GitHub's own answer, is not evidence of anything.
@@ -103,13 +153,13 @@ pub fn scan(input: &ScanInput<'_>, runner: &GitRunner) -> Result<Vec<CommitRecor
             || github_default.is_some_and(|expected| expected != decided.branch)
     });
 
-    let mut records = Vec::with_capacity(commits.len());
+    let mut records = Vec::with_capacity(gathered.commits.len());
 
-    for commit in commits {
-        let in_extra = extra_sets.iter().any(|set| set.contains(&commit.sha));
-        let state = if remote_set.contains(&commit.sha) || in_extra {
+    for commit in gathered.commits {
+        let in_extra = gathered.extra.iter().any(|set| set.contains(&commit.sha));
+        let state = if gathered.remote.contains(&commit.sha) || in_extra {
             CommitState::OnRemoteDefaultBranch
-        } else if local_set.contains(&commit.sha) {
+        } else if gathered.local.contains(&commit.sha) {
             CommitState::Unpushed
         } else {
             CommitState::Pending
@@ -145,7 +195,7 @@ pub fn scan(input: &ScanInput<'_>, runner: &GitRunner) -> Result<Vec<CommitRecor
         });
     }
 
-    Ok(records)
+    records
 }
 
 /// One condition's verdict.

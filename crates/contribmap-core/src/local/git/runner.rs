@@ -11,6 +11,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::parse_log::{self, ParseError, RawCommit};
@@ -96,6 +98,8 @@ pub struct GitRunner {
     program: OsString,
     prefix: Vec<OsString>,
     timeout: Duration,
+    /// How many times `git` has been spawned, so a cache hit can be proved.
+    calls: Arc<AtomicUsize>,
 }
 
 impl Default for GitRunner {
@@ -104,6 +108,7 @@ impl Default for GitRunner {
             program: OsString::from("git"),
             prefix: Vec::new(),
             timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
+            calls: Arc::new(AtomicUsize::new(0)),
         }
     }
 }
@@ -121,7 +126,14 @@ impl GitRunner {
             program: program.into(),
             prefix: prefix.into_iter().map(Into::into).collect(),
             timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
+            calls: Arc::new(AtomicUsize::new(0)),
         }
+    }
+
+    /// How many `git` processes this runner has started.
+    #[must_use]
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::Relaxed)
     }
 
     /// Replaces the timeout.
@@ -148,6 +160,7 @@ impl GitRunner {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_PAGER", "cat");
 
+        self.calls.fetch_add(1, Ordering::Relaxed);
         let output = crate::process::run(&mut command, self.timeout)?;
 
         if !output.status.success() {

@@ -381,7 +381,7 @@ fn common_dir(path: &Path, runner: &GitRunner) -> Option<String> {
 }
 
 /// The default branch of a clone, and how it was decided (D8).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DefaultRef {
     /// The branch name, without `refs/heads/` or `refs/remotes/origin/`.
     pub branch: String,
@@ -392,7 +392,7 @@ pub struct DefaultRef {
 }
 
 /// Where a [`DefaultRef`] came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DefaultSource {
     /// `refs/remotes/origin/HEAD`.
     OriginHead,
