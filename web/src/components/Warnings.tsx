@@ -44,7 +44,10 @@ export function Warnings({
     return (
         <section aria-labelledby="warnings-heading" className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline gap-2">
-                <h2 id="warnings-heading" className="text-sm font-semibold uppercase tracking-wide">
+                <h2
+                    id="warnings-heading"
+                    className="text-sm font-semibold uppercase tracking-wide"
+                >
                     Warnings
                 </h2>
                 <span className="text-xs text-muted">
@@ -84,7 +87,13 @@ export function Warnings({
 }
 
 /** Moves the graph's cursor to the day a warning names. */
-function FocusButton({ date, onFocusDay }: { date: string; onFocusDay: (date: string) => void }) {
+function FocusButton({
+    date,
+    onFocusDay,
+}: {
+    date: string
+    onFocusDay: (date: string) => void
+}) {
     return (
         <button
             type="button"

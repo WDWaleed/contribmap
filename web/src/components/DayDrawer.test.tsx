@@ -84,7 +84,9 @@ describe('the GitHub section', () => {
         ).toBeInTheDocument()
         // 11 counted, 3 explained by a repository: the other 8 are admitted, not
         // rounded away.
-        expect(within(section).getByText(/contributions no repository explains/)).toBeInTheDocument()
+        expect(
+            within(section).getByText(/contributions no repository explains/),
+        ).toBeInTheDocument()
         expect(within(section).getByText('8')).toBeInTheDocument()
     })
 
@@ -140,7 +142,9 @@ describe('the local section', () => {
             future: true,
             is_merge: true,
         }
-        open({ detail: { ...DETAIL, local: { repos: [{ repo: 'alpha', commits: [commit] }] } } })
+        open({
+            detail: { ...DETAIL, local: { repos: [{ repo: 'alpha', commits: [commit] }] } },
+        })
 
         expect(screen.getByText('future')).toBeInTheDocument()
         expect(screen.getByText('merge')).toBeInTheDocument()
@@ -174,13 +178,18 @@ describe('the projection section', () => {
     it('appears with its terms and its model when it differs', () => {
         open({
             detail: { ...DETAIL, projected: { ...DETAIL.projected, count: 14, level: 4 } },
-            entry: ENTRY === undefined ? undefined : { ...ENTRY, local: { ...ENTRY.local, unpushed: 3 } },
+            entry:
+                ENTRY === undefined
+                    ? undefined
+                    : { ...ENTRY, local: { ...ENTRY.local, unpushed: 3 } },
         })
         const section = screen.getByRole('region', { name: 'Projection' })
 
         expect(within(section).getByText('14')).toBeInTheDocument()
         expect(within(section).getByText(/level 4/)).toBeInTheDocument()
-        expect(within(section).getByText('actual 11 + unpushed 3 + pending 0 + unreflected 0')).toBeInTheDocument()
+        expect(
+            within(section).getByText('actual 11 + unpushed 3 + pending 0 + unreflected 0'),
+        ).toBeInTheDocument()
         expect(within(section).getByText(/active_day_quartiles/)).toBeInTheDocument()
         expect(within(section).getByText(/0.91 historical/)).toBeInTheDocument()
     })
@@ -189,7 +198,12 @@ describe('the projection section', () => {
         open({
             detail: {
                 ...DETAIL,
-                projected: { ...DETAIL.projected, count: 14, incomplete: true, commits_only: true },
+                projected: {
+                    ...DETAIL.projected,
+                    count: 14,
+                    incomplete: true,
+                    commits_only: true,
+                },
             },
         })
 
@@ -203,9 +217,7 @@ describe('the reconciliation section', () => {
         open()
         const section = screen.getByRole('region', { name: 'Reconciliation' })
 
-        expect(
-            within(section).getByText('local 1 · API 3 · API 2 higher'),
-        ).toBeInTheDocument()
+        expect(within(section).getByText('local 1 · API 3 · API 2 higher')).toBeInTheDocument()
         expect(
             within(section).getByText('the clone may be behind, or its history was rewritten'),
         ).toBeInTheDocument()
@@ -234,7 +246,9 @@ describe('the reconciliation section', () => {
         })
 
         expect(
-            screen.getByText('local 1 · API unknown — the API breakdown does not cover this day'),
+            screen.getByText(
+                'local 1 · API unknown — the API breakdown does not cover this day',
+            ),
         ).toBeInTheDocument()
     })
 

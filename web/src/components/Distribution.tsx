@@ -81,10 +81,10 @@ export function Distribution({ report }: { report: YearReport }) {
                         ))}
                     </ul>
                     <p className="mt-2 border-t border-edge pt-2 text-xs text-muted">
-                        {String(total)} commit contributions across{' '}
-                        {String(rows.length)} {rows.length === 1 ? 'repository' : 'repositories'}.
-                        The two layers are shown side by side and never added together: a commit
-                        on the remote default branch appears in both.
+                        {String(total)} commit contributions across {String(rows.length)}{' '}
+                        {rows.length === 1 ? 'repository' : 'repositories'}. The two layers are
+                        shown side by side and never added together: a commit on the remote
+                        default branch appears in both.
                     </p>
                 </div>
             )}

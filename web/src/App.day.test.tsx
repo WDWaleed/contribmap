@@ -116,9 +116,7 @@ describe('opening a day', () => {
         const drawer = await screen.findByRole('dialog')
         expect(dayCalls.at(-1)).toContain('/api/day/2027-01-03')
         expect(within(drawer).getByRole('heading', { name: '2027-01-03' })).toBeInTheDocument()
-        expect(
-            within(drawer).getByText('fix secret-handshake regression'),
-        ).toBeInTheDocument()
+        expect(within(drawer).getByText('fix secret-handshake regression')).toBeInTheDocument()
     })
 
     it('closes on Escape and leaves the report on screen', async () => {
@@ -126,6 +124,7 @@ describe('opening a day', () => {
         render(<App token="good" />)
         await screen.findByRole('heading', { name: 'contribmap' })
 
+        const cell = document.querySelector('[data-date="2027-01-03"]')
         await click('2027-01-03')
         await screen.findByRole('dialog')
 
@@ -133,12 +132,14 @@ describe('opening a day', () => {
 
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(screen.getByRole('heading', { name: 'contribmap' })).toBeInTheDocument()
+        // Focus goes back to the cell it came from. That cell is an `SVGGElement`,
+        // and a restore that only recognised `HTMLElement` left the reader at the
+        // top of the page with no way to tell what had happened.
+        expect(document.activeElement).toBe(cell)
     })
 
     it('shows a failed read inside the drawer, not as a broken page', async () => {
-        stub(() =>
-            reply({ error: { code: 'not_found', message: 'no such day' } }, 404),
-        )
+        stub(() => reply({ error: { code: 'not_found', message: 'no such day' } }, 404))
         render(<App token="good" />)
         await screen.findByRole('heading', { name: 'contribmap' })
 

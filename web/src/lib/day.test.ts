@@ -91,9 +91,9 @@ describe('a verdict and its evidence', () => {
     })
 
     it('says so when no reason was recorded', () => {
-        expect(eligibilityTitle({ ...COMMIT, eligibility: 'uncertain', eligibility_reasons: [] })).toBe(
-            'counted as uncertain: no reason recorded',
-        )
+        expect(
+            eligibilityTitle({ ...COMMIT, eligibility: 'uncertain', eligibility_reasons: [] }),
+        ).toBe('counted as uncertain: no reason recorded')
     })
 
     it('lists several reasons', () => {

@@ -54,7 +54,9 @@ describe('the summary', () => {
 
         expect(screen.getByText(REPORT.model.name)).toBeInTheDocument()
         expect(
-            screen.getByText(/historical fit 0\.91 over 10 active days · holdout fit 0\.84 over 4/),
+            screen.getByText(
+                /historical fit 0\.91 over 10 active days · holdout fit 0\.84 over 4/,
+            ),
         ).toBeInTheDocument()
     })
 
@@ -69,7 +71,11 @@ describe('the summary', () => {
             local_scan: {
                 complete: false,
                 repos: [
-                    { repo: 'alpha', completeness: 'shallow', errors: ['the clone is shallow'] },
+                    {
+                        repo: 'alpha',
+                        completeness: 'shallow',
+                        errors: ['the clone is shallow'],
+                    },
                 ],
                 walk_errors: [],
             },
@@ -123,16 +129,20 @@ describe('the summary', () => {
                 report={{
                     ...REPORT,
                     // No latest, no next: a year with nothing done and nothing owed.
-                    summary: { text_days_total, text_days_met, text_days_short, shortfall, stray_days },
+                    summary: {
+                        text_days_total,
+                        text_days_met,
+                        text_days_short,
+                        shortfall,
+                        stray_days,
+                    },
                 }}
                 onOpenDay={() => undefined}
             />,
         )
 
         expect(screen.getByText('none yet')).toBeInTheDocument()
-        expect(
-            screen.getByText('none — every text day has its target'),
-        ).toBeInTheDocument()
+        expect(screen.getByText('none — every text day has its target')).toBeInTheDocument()
     })
 })
 
@@ -154,7 +164,9 @@ describe('the warnings list', () => {
         expect(screen.getByText('Activity on a day the plan does not use')).toBeInTheDocument()
         // The message is the report's own sentence, verbatim.
         expect(
-            screen.getByText('2 commits were ignored because their address is not linked to the account'),
+            screen.getByText(
+                '2 commits were ignored because their address is not linked to the account',
+            ),
         ).toBeInTheDocument()
     })
 
@@ -163,7 +175,9 @@ describe('the warnings list', () => {
         render(<Warnings warnings={REPORT.warnings} onFocusDay={onFocusDay} />)
 
         await userEvent.click(
-            screen.getAllByRole('button', { name: 'Show 2027-01-20 in the graph' })[0] as HTMLElement,
+            screen.getAllByRole('button', {
+                name: 'Show 2027-01-20 in the graph',
+            })[0] as HTMLElement,
         )
 
         expect(onFocusDay).toHaveBeenCalledWith('2027-01-20')
@@ -197,16 +211,16 @@ describe('the distribution', () => {
     it('shows each repository with its count and share', () => {
         render(<Distribution report={REPORT} />)
 
-        expect(
-            screen.getByText('Commit contributions on the text days'),
-        ).toBeInTheDocument()
+        expect(screen.getByText('Commit contributions on the text days')).toBeInTheDocument()
         expect(screen.getByText('acme-secret-owner/secret-project-alpha')).toBeInTheDocument()
         expect(screen.getByText('100.0%')).toBeInTheDocument()
     })
 
     it('says the figures are commit-only', () => {
         render(<Distribution report={REPORT} />)
-        expect(screen.getByText(/issues, reviews and pull requests are not attributed/)).toBeInTheDocument()
+        expect(
+            screen.getByText(/issues, reviews and pull requests are not attributed/),
+        ).toBeInTheDocument()
     })
 
     it('totals them', () => {
@@ -218,7 +232,9 @@ describe('the distribution', () => {
 
     it('says so when there are none', () => {
         render(<Distribution report={{ ...REPORT, repos_on_text_days: [] }} />)
-        expect(screen.getByText('No commit contributions found on text days.')).toBeInTheDocument()
+        expect(
+            screen.getByText('No commit contributions found on text days.'),
+        ).toBeInTheDocument()
     })
 })
 

@@ -155,6 +155,10 @@ export function reconciliationLine(repo: RepoDay): string {
     const api = repo.api_commits === undefined ? 'unknown' : String(repo.api_commits.value)
     const delta = repo.raw_delta === undefined ? 0 : repo.raw_delta.value
     const difference =
-        delta === 0 ? 'equal' : delta > 0 ? `local ${String(delta)} higher` : `API ${String(-delta)} higher`
+        delta === 0
+            ? 'equal'
+            : delta > 0
+              ? `local ${String(delta)} higher`
+              : `API ${String(-delta)} higher`
     return `local ${local} · API ${api} · ${difference}`
 }

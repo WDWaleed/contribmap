@@ -15,10 +15,27 @@ import type { Stat, YearReport } from '../api/types'
 import { atTopLevel, breakdownState, scanState, textDay } from '../lib/panels'
 import { DataAgeBadge, Marker, StatValue } from './Badge'
 
-/** One number with its label. */
-function Figure({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
+/**
+ * One number with its label.
+ *
+ * `name` is the handle the end-to-end tests hold the card by. A test that
+ * asserted on the visible label would break the day someone reworded it, and one
+ * that asserted on the whole card's text could not tell the value from the
+ * badge beside it.
+ */
+function Figure({
+    name,
+    label,
+    value,
+    hint,
+}: {
+    name: string
+    label: string
+    value: React.ReactNode
+    hint?: string
+}) {
     return (
-        <div className="rounded border border-edge bg-surface px-3 py-2">
+        <div className="rounded border border-edge bg-surface px-3 py-2" data-figure={name}>
             <div className="text-xs uppercase tracking-wide text-muted">{label}</div>
             <div className="text-lg font-medium" title={hint}>
                 {value}
@@ -63,26 +80,31 @@ export function Summary({
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <Figure
+                    name="met"
                     label="text days met"
                     value={<StatValue stat={report.summary.text_days_met} />}
                     hint="Text days whose projected count reaches the target. A projection, not a count."
                 />
                 <Figure
+                    name="short"
                     label="short"
                     value={<StatValue stat={report.summary.text_days_short} />}
                     hint="Text days below the target, projected."
                 />
                 <Figure
+                    name="shortfall"
                     label="still needed"
                     value={<StatValue stat={report.summary.shortfall} />}
                     hint="Contributions still owed across the text days."
                 />
                 <Figure
+                    name="top"
                     label="at GitHub's top level"
                     value={<StatValue stat={derived(atTopLevel(report))} />}
                     hint="Text days GitHub itself already places at the top level. A projected top level does not count."
                 />
                 <Figure
+                    name="stray"
                     label="stray days"
                     value={<StatValue stat={report.summary.stray_days} />}
                     hint="Days with activity that the plan does not use."
@@ -92,7 +114,10 @@ export function Summary({
             <dl className="rounded border border-edge bg-surface px-3 py-2 text-sm">
                 <Row label="GitHub's figures">
                     <span className="flex flex-wrap items-center gap-2">
-                        <DataAgeBadge fetchedAt={report.actual_fetched_at} stale={report.stale} />
+                        <DataAgeBadge
+                            fetchedAt={report.actual_fetched_at}
+                            stale={report.stale}
+                        />
                         {report.actual_fetched_at === undefined ? null : (
                             <span className="text-muted">{report.actual_fetched_at}</span>
                         )}
@@ -113,7 +138,8 @@ export function Summary({
                         <span className="text-muted">
                             historical fit {fit(report.model.historical_fit)} over{' '}
                             {String(report.model.n_historical)} active days · holdout fit{' '}
-                            {fit(report.model.holdout_fit)} over {String(report.model.n_holdout)}
+                            {fit(report.model.holdout_fit)} over{' '}
+                            {String(report.model.n_holdout)}
                         </span>
                     </span>
                 </Row>
@@ -124,11 +150,17 @@ export function Summary({
                     ) : (
                         <ul className="space-y-1">
                             {breakdown.windows.map((window) => (
-                                <li key={`${window.from}-${window.to}`} className="flex flex-wrap items-center gap-2">
+                                <li
+                                    key={`${window.from}-${window.to}`}
+                                    className="flex flex-wrap items-center gap-2"
+                                >
                                     <Marker kind="incomplete" />
                                     <span>
                                         {window.from} – {window.to} is{' '}
-                                        <span className="font-medium">{window.completeness}</span>: {window.reason}
+                                        <span className="font-medium">
+                                            {window.completeness}
+                                        </span>
+                                        : {window.reason}
                                     </span>
                                 </li>
                             ))}
@@ -143,11 +175,15 @@ export function Summary({
                         <ul className="space-y-1">
                             {scan.problems.length === 0 ? (
                                 <li>
-                                    <Marker kind="incomplete" /> the scan reported itself incomplete
+                                    <Marker kind="incomplete" /> the scan reported itself
+                                    incomplete
                                 </li>
                             ) : null}
                             {scan.problems.map((problem) => (
-                                <li key={problem.repo} className="flex flex-wrap items-center gap-2">
+                                <li
+                                    key={problem.repo}
+                                    className="flex flex-wrap items-center gap-2"
+                                >
                                     <Marker kind="incomplete" />
                                     <span className="font-medium">{problem.repo}</span>
                                     <span className="text-muted">
@@ -184,7 +220,8 @@ export function Summary({
                         <span className="flex flex-wrap items-center gap-2">
                             <DayButton date={next.date} onOpenDay={onOpenDay} />
                             <span className="text-muted">
-                                {String(next.projected.count)} of {String(report.target)} projected
+                                {String(next.projected.count)} of {String(report.target)}{' '}
+                                projected
                             </span>
                         </span>
                     )}

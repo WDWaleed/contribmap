@@ -89,7 +89,10 @@ export function distribution(report: YearReport): DistributionRow[] {
             // proportional to each other and to the total, with no rescaling.
             width: Math.max(0, Math.min(1, record.share.value)),
         }))
-        .sort((one, two) => two.record.commit_contributions.value - one.record.commit_contributions.value)
+        .sort(
+            (one, two) =>
+                two.record.commit_contributions.value - one.record.commit_contributions.value,
+        )
 }
 
 /** The total the shares are shares of. */

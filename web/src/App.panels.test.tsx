@@ -93,7 +93,9 @@ describe('a warning that names a day', () => {
         expect(document.activeElement).not.toBe(cell)
 
         await userEvent.click(
-            screen.getAllByRole('button', { name: 'Show 2027-01-20 in the graph' })[0] as HTMLElement,
+            screen.getAllByRole('button', {
+                name: 'Show 2027-01-20 in the graph',
+            })[0] as HTMLElement,
         )
 
         expect(document.activeElement).toBe(cell)
@@ -107,7 +109,9 @@ describe('a warning that names a day', () => {
         await screen.findByRole('heading', { name: 'contribmap' })
 
         await userEvent.click(
-            screen.getAllByRole('button', { name: 'Show 2027-01-20 in the graph' })[0] as HTMLElement,
+            screen.getAllByRole('button', {
+                name: 'Show 2027-01-20 in the graph',
+            })[0] as HTMLElement,
         )
         await userEvent.keyboard('{ArrowLeft}')
 
@@ -122,9 +126,7 @@ describe('the report below the graph', () => {
         await screen.findByRole('heading', { name: 'contribmap' })
 
         expect(screen.getByText('Where the year stands')).toBeInTheDocument()
-        expect(
-            screen.getByText('Commit contributions on the text days'),
-        ).toBeInTheDocument()
+        expect(screen.getByText('Commit contributions on the text days')).toBeInTheDocument()
     })
 
     it('keeps the summary when the server refuses an override', async () => {

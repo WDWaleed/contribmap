@@ -131,9 +131,11 @@ const COMMIT_KEYS = [
 ] as const
 
 type CommitKey = (typeof COMMIT_KEYS)[number]
-const COMMIT_LIST_IS_COMPLETE: Exclude<keyof LocalCommit, CommitKey> extends never ? true : never =
+const COMMIT_LIST_IS_COMPLETE: Exclude<keyof LocalCommit, CommitKey> extends never
+    ? true
+    : never = true
+const COMMIT_LIST_IS_KNOWN: Exclude<CommitKey, keyof LocalCommit> extends never ? true : never =
     true
-const COMMIT_LIST_IS_KNOWN: Exclude<CommitKey, keyof LocalCommit> extends never ? true : never = true
 
 const LOCAL_REPO_KEYS = ['repo', 'commits'] as const
 
@@ -177,9 +179,11 @@ const REPO_DAY_REQUIRED = [
 ] as const
 
 type RepoDayKey = (typeof REPO_DAY_KEYS)[number]
-const REPO_DAY_LIST_IS_COMPLETE: Exclude<keyof RepoDay, RepoDayKey> extends never ? true : never =
+const REPO_DAY_LIST_IS_COMPLETE: Exclude<keyof RepoDay, RepoDayKey> extends never
+    ? true
+    : never = true
+const REPO_DAY_LIST_IS_KNOWN: Exclude<RepoDayKey, keyof RepoDay> extends never ? true : never =
     true
-const REPO_DAY_LIST_IS_KNOWN: Exclude<RepoDayKey, keyof RepoDay> extends never ? true : never = true
 
 // --- the panels' documents -------------------------------------------------
 
@@ -221,8 +225,9 @@ type WarningKey = (typeof WARNING_KEYS)[number]
 const WARNING_LIST_IS_COMPLETE: Exclude<keyof WarningReport, WarningKey> extends never
     ? true
     : never = true
-const WARNING_LIST_IS_KNOWN: Exclude<WarningKey, keyof WarningReport> extends never ? true : never =
-    true
+const WARNING_LIST_IS_KNOWN: Exclude<WarningKey, keyof WarningReport> extends never
+    ? true
+    : never = true
 
 const WINDOW_KEYS = ['from', 'to', 'completeness', 'audit'] as const
 const AUDIT_KEYS = [
@@ -235,20 +240,23 @@ const AUDIT_KEYS = [
     'limits_hit',
     'reason',
 ] as const
-const AUDIT_REQUIRED = ['enumerated_commits', 'enumerated_repos', 'limits_hit', 'reason'] as const
+const AUDIT_REQUIRED = [
+    'enumerated_commits',
+    'enumerated_repos',
+    'limits_hit',
+    'reason',
+] as const
 
 type WindowKey = (typeof WINDOW_KEYS)[number]
 const WINDOW_LIST_IS_COMPLETE: Exclude<keyof BreakdownWindow, WindowKey> extends never
     ? true
     : never = true
-const WINDOW_LIST_IS_KNOWN: Exclude<WindowKey, keyof BreakdownWindow> extends never ? true : never =
-    true
+const WINDOW_LIST_IS_KNOWN: Exclude<WindowKey, keyof BreakdownWindow> extends never
+    ? true
+    : never = true
 
 type AuditKey = (typeof AUDIT_KEYS)[number]
-const AUDIT_LIST_IS_COMPLETE: Exclude<
-    keyof BreakdownWindow['audit'],
-    AuditKey
-> extends never
+const AUDIT_LIST_IS_COMPLETE: Exclude<keyof BreakdownWindow['audit'], AuditKey> extends never
     ? true
     : never = true
 const AUDIT_LIST_IS_KNOWN: Exclude<AuditKey, keyof BreakdownWindow['audit']> extends never
@@ -308,7 +316,9 @@ describe('the year report', () => {
             // was added for, and it would print as `undefined` on the page.
             for (const key of ['commit_contributions', 'share', 'api', 'local'] as const) {
                 expect(typeof row[key].value, `${row.repo}.${key}.value`).toBe('number')
-                expect(typeof row[key].provenance, `${row.repo}.${key}.provenance`).toBe('string')
+                expect(typeof row[key].provenance, `${row.repo}.${key}.provenance`).toBe(
+                    'string',
+                )
             }
         }
     })
@@ -316,7 +326,12 @@ describe('the year report', () => {
     it('has warnings this build can read', () => {
         const report = golden('year_report.json') as YearReport
         for (const warning of report.warnings) {
-            assertKeys(`year_report.json warning ${warning.id}`, warning, WARNING_KEYS, WARNING_REQUIRED)
+            assertKeys(
+                `year_report.json warning ${warning.id}`,
+                warning,
+                WARNING_KEYS,
+                WARNING_REQUIRED,
+            )
             expect(['critical', 'warning', 'info']).toContain(warning.severity)
             expect(Array.isArray(warning.depends_on)).toBe(true)
         }
@@ -388,7 +403,9 @@ describe('the day detail', () => {
             assertKeys(`day_detail.json repo ${repo.repo}`, repo, LOCAL_REPO_KEYS)
             for (const commit of repo.commits) {
                 assertKeys(`day_detail.json commit ${commit.sha}`, commit, COMMIT_KEYS)
-                expect(['on_remote_default_branch', 'unpushed', 'pending']).toContain(commit.state)
+                expect(['on_remote_default_branch', 'unpushed', 'pending']).toContain(
+                    commit.state,
+                )
                 expect(['eligible', 'ineligible', 'uncertain']).toContain(commit.eligibility)
                 expect(Array.isArray(commit.eligibility_reasons)).toBe(true)
             }
@@ -482,7 +499,10 @@ describe('the contract itself', () => {
         expect([COMMIT_LIST_IS_COMPLETE, COMMIT_LIST_IS_KNOWN]).toEqual([true, true])
         expect([LOCAL_REPO_LIST_IS_COMPLETE, LOCAL_REPO_LIST_IS_KNOWN]).toEqual([true, true])
         expect([REPO_DAY_LIST_IS_COMPLETE, REPO_DAY_LIST_IS_KNOWN]).toEqual([true, true])
-        expect([CONTRIBUTION_LIST_IS_COMPLETE, CONTRIBUTION_LIST_IS_KNOWN]).toEqual([true, true])
+        expect([CONTRIBUTION_LIST_IS_COMPLETE, CONTRIBUTION_LIST_IS_KNOWN]).toEqual([
+            true,
+            true,
+        ])
         expect([WARNING_LIST_IS_COMPLETE, WARNING_LIST_IS_KNOWN]).toEqual([true, true])
         expect([WINDOW_LIST_IS_COMPLETE, WINDOW_LIST_IS_KNOWN]).toEqual([true, true])
         expect([AUDIT_LIST_IS_COMPLETE, AUDIT_LIST_IS_KNOWN]).toEqual([true, true])

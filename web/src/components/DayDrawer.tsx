@@ -17,13 +17,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 
-import type {
-    DayDetail,
-    DayReport,
-    LocalCommit,
-    ModelReport,
-    RepoDay,
-} from '../api/types'
+import type { DayDetail, DayReport, LocalCommit, ModelReport, RepoDay } from '../api/types'
 import {
     ELIGIBILITY_LABEL,
     STATE_LABEL,
@@ -38,8 +32,7 @@ import { LEVEL_INDEX } from '../lib/levels'
 import { Marker, ProvenanceBadge } from './Badge'
 
 /** Everything inside the dialog that a Tab may land on. */
-const FOCUSABLE =
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 /** What the drawer needs. */
 export interface DayDrawerProps {
@@ -75,7 +68,11 @@ export function DayDrawer({
         panel.current?.focus()
         return () => {
             const node = opener.current
-            if (node instanceof HTMLElement) {
+            // `instanceof HTMLElement` is not enough: a cell in the graph is an
+            // `SVGGElement`, and the narrow check silently dropped it, so closing
+            // the drawer from a cell left focus on the body and the reader had to
+            // Tab in from the top of the page to get back.
+            if (node instanceof HTMLElement || node instanceof SVGElement) {
                 node.focus()
             }
         }
@@ -126,7 +123,10 @@ export function DayDrawer({
             >
                 <header className="flex items-start justify-between gap-3">
                     <div className="flex flex-col gap-0.5">
-                        <h2 id="day-drawer-title" className="text-lg font-semibold tabular-nums">
+                        <h2
+                            id="day-drawer-title"
+                            className="text-lg font-semibold tabular-nums"
+                        >
                             {date}
                         </h2>
                         <p className="text-xs text-muted">{roleOf(entry?.role)}</p>
@@ -254,7 +254,9 @@ function Local({ detail }: { detail: DayDetail }) {
     return (
         <Section title="Local clones">
             {detail.local.repos.length === 0 ? (
-                <p className="text-sm text-muted">No clone in the scan holds a commit on this day.</p>
+                <p className="text-sm text-muted">
+                    No clone in the scan holds a commit on this day.
+                </p>
             ) : (
                 detail.local.repos.map((repo) => (
                     <div key={repo.repo} className="mt-2 first:mt-0">
@@ -309,7 +311,9 @@ function Local({ detail }: { detail: DayDetail }) {
                                         >
                                             {copied === commit.sha ? 'copied' : 'copy'}
                                         </button>
-                                        {commit.sha === last ? <span>last commit of the day</span> : null}
+                                        {commit.sha === last ? (
+                                            <span>last commit of the day</span>
+                                        ) : null}
                                     </div>
                                 </li>
                             ))}
@@ -377,7 +381,9 @@ function Projection({
     return (
         <Section title="Projection">
             <p className="flex flex-wrap items-baseline gap-2 text-sm">
-                <span className="text-lg font-medium tabular-nums">{detail.projected.count}</span>
+                <span className="text-lg font-medium tabular-nums">
+                    {detail.projected.count}
+                </span>
                 <span className="text-muted">projected · level {detail.projected.level}</span>
                 <ProvenanceBadge provenance={detail.projected.provenance} />
             </p>

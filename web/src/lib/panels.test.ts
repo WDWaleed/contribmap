@@ -25,7 +25,9 @@ function day(date: string, role: DayReport['role'], level?: string): DayReport {
     return {
         date,
         role,
-        ...(level === undefined ? {} : { actual: { count: 12, level, color: '#2ea043', provenance: 'github' } }),
+        ...(level === undefined
+            ? {}
+            : { actual: { count: 12, level, color: '#2ea043', provenance: 'github' } }),
         local: {
             on_remote_default_branch: 0,
             unpushed: 0,
@@ -35,7 +37,14 @@ function day(date: string, role: DayReport['role'], level?: string): DayReport {
             complete: true,
             provenance: 'local',
         },
-        projected: { count: 12, level: 4, provenance: 'projection', uncertain: 0, incomplete: false, commits_only: false },
+        projected: {
+            count: 12,
+            level: 4,
+            provenance: 'projection',
+            uncertain: 0,
+            incomplete: false,
+            commits_only: false,
+        },
         level_status: 'top',
         warnings: [],
     } as DayReport
@@ -127,7 +136,9 @@ describe('the local scan', () => {
         const data = report({
             local_scan: {
                 complete: true,
-                repos: [{ repo: 'gamma', completeness: 'complete', errors: ['git log timed out'] }],
+                repos: [
+                    { repo: 'gamma', completeness: 'complete', errors: ['git log timed out'] },
+                ],
                 walk_errors: [],
             },
         })

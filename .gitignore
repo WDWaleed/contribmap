@@ -7,6 +7,11 @@
 **/node_modules/
 web/dist/*
 !web/dist/.gitkeep
+# Playwright's own output: traces, screenshots and the report. A failing run
+# leaves them for the reader; a passing one should leave nothing.
+web/test-results/
+web/playwright-report/
+web/blob-report/
 coverage/
 
 # --- Local, user-specific data (never committed; §0 rule 11) -----------------
