@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-17
+
+The command line: every layer the library had been computing finally has a way
+to be read, filtered and gated on. Nothing here changes what the numbers mean —
+it puts them where a person can act on them, and labels the ones that are
+projections every time they appear.
+
+### Added
+
+- The commands `init`, `discover`, `scan`, `repos`, `cache`, `status`, `day`,
+  `text-days`, `distribution`, `reconcile`, `graph`, `export`, `check` and
+  `calibrate`, all sharing one pipeline so two reports can never disagree about
+  the same year.
+- `init` writes a starter configuration and refuses to overwrite one that already
+  exists; the token is never written to it.
+- `discover` walks the configured roots once, caches the result and re-validates
+  it before trusting it; `--rediscover` ignores the cache.
+- `scan` with `--fetch`, which runs `git fetch --all --prune` in every clone and
+  says that it is contacting the remotes.
+- `status`: the year, which layers contributed, the target, the level model with
+  its historical and holdout fits, the age of GitHub's data, text-day progress,
+  warnings critical first, the latest text day with its last local commit, and
+  the next day that needs contributions.
+- `day`, `text-days`, `distribution` and `reconcile`, keeping the layers apart in
+  the order they stack: GitHub's figures, then the API's per-repository split,
+  then the clones' commits, then the projection when it disagrees.
+- The terminal graph in four modes — `actual`, `projected`, `plan` and `diff` —
+  with `--compact`, `--ascii`, month labels and a legend, and colour never the
+  only signal.
+- `export --format json|csv`, writing the `YearReport` or one row per day, and
+  refusing to overwrite without `--force`.
+- `check`, a gate for a hook: exit 3 when a critical finding is definite, 4 when
+  a decision is unknown because it rests on stale data, an incomplete scan or an
+  incomplete breakdown, and 0 otherwise. `--strict` raises the threshold to
+  warnings; `--require-fresh` refuses a cached answer.
+- `calibrate`, reporting each candidate's fit, the chosen model, the confusion
+  table and an honest note when the holdout could not be measured.
+- The global flags `--source`, `--target`, `--refresh`, `--allow-local-fallback`,
+  `--no-cache`, `--today`, `--jobs` and `--verbose`, and `--json` on every
+  reporting command.
+- `--redact` across the new outputs: JSON payloads and every identifier string
+  printed, with a stable salted pseudonym per term.
+
+### Changed
+
+- Without GitHub access the default `both` mode fails with exit 4 instead of
+  quietly falling back to local commits. The fallback is opt-in through
+  `allow_local_fallback`, and every output says when it is in use.
+
+### Fixed
+
+- `Analysis::at_least` compared severities the wrong way round, so every warning
+  counted as "at least critical" and `check` would have failed on an info line.
+  The comparison is now correct, with a regression test.
+
 ## [0.3.0] - 2027-01-10
 
 The plan, the levels and the projection: what the year is meant to look like,
@@ -161,7 +216,8 @@ and two commands that let the user check the tool against their own profile.
   before it reaches the network, because a classic token would carry write
   access.
 
-[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/WDWaleed/contribmap/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/WDWaleed/contribmap/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/WDWaleed/contribmap/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/WDWaleed/contribmap/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/WDWaleed/contribmap/releases/tag/v0.1.0
