@@ -253,7 +253,11 @@ pub struct Summary {
     pub stray_days: usize,
     /// The most recent text day that has contributions.
     pub latest_text_day: Option<NaiveDate>,
-    /// The next text day that still needs them.
+    /// The first text day, past or future, still owed contributions.
+    ///
+    /// Past days are included on purpose: a commit can be dated backwards, so an
+    /// unfinished day stays actionable and must not be hidden by a forward-only
+    /// search.
     pub next_text_day: Option<NaiveDate>,
 }
 
@@ -354,14 +358,15 @@ pub fn analyse(inputs: &Inputs<'_>) -> Analysis {
         })
         .map(|(date, _)| *date)
         .next_back();
+    // No `date > today` here. Backdating is how a missed day is filled, so the
+    // first day still owed commits is the one to act on whether it has passed or
+    // not; a forward-only search hid every backlog.
     summary.next_text_day = inputs
         .views
         .days
         .iter()
         .filter(|(date, view)| {
-            **date > inputs.today
-                && inputs.plan.role(**date).is_text()
-                && view.projected_count < inputs.plan.target
+            inputs.plan.role(**date).is_text() && view.projected_count < inputs.plan.target
         })
         .map(|(date, _)| *date)
         .next();
@@ -1177,6 +1182,52 @@ mod tests {
             Some(second),
             "the most recent text day with contributions"
         );
+    }
+
+    #[test]
+    fn a_short_day_in_the_past_is_still_the_one_to_act_on() {
+        // Backdating is how a missed day is filled, so the first day owed
+        // commits must not be hidden because it has already passed.
+        let past = date(2027, 3, 7);
+        let future = date(2027, 3, 14);
+        let plan = plan(
+            &[
+                (past, Role::Text { glyph: 'T' }),
+                (future, Role::Text { glyph: 'T' }),
+            ],
+            12,
+        );
+        let calendar = calendar(&[
+            (past, 8, GhLevel::SecondQuartile),
+            (future, 0, GhLevel::None),
+        ]);
+        let views = views(
+            &plan,
+            &calendar,
+            &empty_breakdown(),
+            Vec::new(),
+            date(2027, 3, 21),
+        );
+
+        let analysis = analyse(&inputs(&views, &plan, date(2027, 3, 21)));
+
+        assert_eq!(
+            analysis.summary.next_text_day,
+            Some(past),
+            "both days are short; the earlier one is the backlog"
+        );
+    }
+
+    #[test]
+    fn a_short_day_that_is_today_is_reported() {
+        let today = date(2027, 3, 7);
+        let plan = plan(&[(today, Role::Text { glyph: 'T' })], 12);
+        let calendar = calendar(&[(today, 4, GhLevel::FirstQuartile)]);
+        let views = views(&plan, &calendar, &empty_breakdown(), Vec::new(), today);
+
+        let analysis = analyse(&inputs(&views, &plan, today));
+
+        assert_eq!(analysis.summary.next_text_day, Some(today));
     }
 
     #[test]

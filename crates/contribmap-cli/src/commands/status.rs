@@ -231,11 +231,11 @@ fn next_steps(run: &Run) {
                 .get(&date)
                 .map_or(0, |view| view.projected_count);
             println!(
-                "next text day needing contributions   {date} ({projected} of {} projected)",
+                "first text day still owed commits    {date} ({projected} of {} projected)",
                 run.config.target_contributions
             );
         }
-        None => println!("next text day needing contributions   none"),
+        None => println!("first text day still owed commits    none"),
     }
 
     // The nearest short text day, if the summary's next day is not it.
