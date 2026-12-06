@@ -1,0 +1,23 @@
+[package]
+name = "contribmap-cli"
+description = "Command-line interface for contribmap."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "contribmap"
+path = "src/main.rs"
+
+[features]
+default = []
+# Test-only hooks; the default feature set never enables this (§0 rule 11, D21).
+test-support = ["contribmap-core/test-support"]
+
+[dependencies]
+clap.workspace = true
+contribmap-core.workspace = true

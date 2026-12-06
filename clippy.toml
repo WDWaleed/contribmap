@@ -1,0 +1,5 @@
+# Lints that depend on the pinned toolchain live here.
+msrv = "1.99"
+
+# `git` is spawned with argument arrays only; never through a shell (§0 rule 11).
+avoid-breaking-exported-api = false

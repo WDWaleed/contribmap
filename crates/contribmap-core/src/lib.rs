@@ -1,0 +1,21 @@
+//! Core library for `contribmap`.
+//!
+//! The crate holds everything that is not presentation: configuration, GitHub
+//! access, local git scanning, the plan, level models, projection,
+//! reconciliation and the report types. The command-line interface, the local
+//! server and the tests all drive it through this API, so a rule stated here
+//! (for example "actual figures are never recomputed", §0 rule 11) holds for
+//! every surface.
+//!
+//! Modules are added milestone by milestone; this file currently declares only
+//! the test-support boundary.
+
+/// Hooks that exist only in test builds.
+///
+/// Release builds do not compile this module, so nothing in them can point the
+/// GitHub client at another host (§0 rule 11, D21).
+#[cfg(feature = "test-support")]
+pub mod test_support {
+    /// Marker proving the crate was built with the test-only feature.
+    pub const ENABLED: bool = true;
+}

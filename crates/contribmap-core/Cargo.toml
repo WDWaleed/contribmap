@@ -1,0 +1,16 @@
+[package]
+name = "contribmap-core"
+description = "Core library for contribmap: GitHub calendar, local git scanning, plan, levels and reports."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Test-only hooks. Never part of the default feature set: it is the only way to
+# point the GitHub client at a host other than api.github.com (§0 rule 11, D21).
+test-support = []

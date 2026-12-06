@@ -1,0 +1,32 @@
+# --- Rust -------------------------------------------------------------------
+/target
+**/*.rs.bk
+*.pdb
+
+# --- Web --------------------------------------------------------------------
+**/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+coverage/
+
+# --- Local, user-specific data (never committed; §0 rule 11) -----------------
+contribmap.toml
+plans/
+*.cache.json
+exports/
+.env
+*.local.toml
+
+# Recorded real API responses may be committed only after the user reviews them.
+tests/fixtures/recorded/
+
+# --- Planning notes kept out of history by the owner ------------------------
+implementation.md
+commit_dates_2027.txt
+
+# --- Editors / OS -----------------------------------------------------------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

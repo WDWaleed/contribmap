@@ -1,0 +1,12 @@
+[package]
+name = "contribmap-server"
+description = "Local HTTP API and embedded web UI host for contribmap."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
