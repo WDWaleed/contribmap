@@ -179,3 +179,41 @@ that already has a tab. 2027 contributions stay invisible until 1 January 2027.
 **Applied.** D9 updated. Consequence: experiment 4 cannot be measured before
 1 January 2027 unless it is dated in a year that has a tab *and* no other
 activity — which on the owner's account no year satisfies.
+
+### Experiment 4 — ties and levels (2026-12-07)
+
+Run on the throwaway account, all commits authored with its verified address and
+pushed to public repositories.
+
+| Variant | Shape | Result |
+|---|---|---|
+| `7x30` | 210 commits, 7 on each of 30 days (3 Jan – 29 Mar 2026) | **all 30 squares one colour** |
+| `12x135` | 1,620 commits, 12 on each of 135 days | **all squares one colour**; the rendered grid reproduced the plan's glyphs cell for cell |
+| `1x230` | 230 commits, one on each non-text day, added alongside `12x135` | glyphs remained legible against the full background year; the exact level of the background days was not recorded |
+
+**Result.** Ties resolve consistently, at both 7 and 12 commits per day and at
+both 30 and 135 days. The 135-day art will render as solid glyphs rather than a
+patchwork, and a busy background year does not dim them.
+
+**Applied.** The `ActiveDayQuartiles` tie rule is no longer an open risk for the
+plan's degenerate population (D11). `contrast_warn_level` stays at 3 pending the
+background's measured shade.
+
+### Deleting a repository clears its contributions (2026-12-07)
+
+The `7x30` repository was deleted and its 210 contributions disappeared from the
+graph before the next variant was pushed.
+
+**Result.** Deletion does clear contributions, so the delete-and-verify cycle in
+`docs/experiments.md` is a usable reset between variants.
+
+### Experiment 2 — merge commits (not run)
+
+Not measured. `count_merge_commits` therefore defaults to `true` (D7) on the
+owner's instruction rather than on evidence; an over-count can only surface
+through reconciliation (`mismatch_past`, M3.4).
+
+### Experiment 3 — squash merge (not run, not applicable)
+
+The owner does not squash. The limitation stays documented in D7; nothing is
+measured.
