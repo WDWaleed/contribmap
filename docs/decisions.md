@@ -229,3 +229,29 @@ instruction. D7's *unverified* label is removed.
 
 The owner does not squash. The limitation stays documented in D7; nothing is
 measured.
+
+### 2026-12-07 — Network-surface allow and deny lists (M0.3)
+
+**Permitted outbound client:** `ureq`, with its `rustls` stack. Exactly one
+family is allowed; a second one fails the build.
+
+**Permitted hosts:** `api.github.com` for GitHub, plus `127.0.0.1` and
+`localhost` for the embedded server. Nothing else may appear as a URL literal in
+non-test code.
+
+**Permitted local-server stack:** `axum`, `hyper`, `tower`, `tower-http`. These
+are an HTTP *server* and are not counted as an outbound client family.
+
+**Denied:** `reqwest`, `hyper-tls`, `native-tls`, `isahc`, `curl`, `surf`,
+`attohttpc`, `minreq`, `awc`, `hreq`.
+
+**Enforcement:** `scripts/network-surface.sh`, called by the `network-surface`
+job and runnable by hand. It checks the crate tree, the default feature set
+(`test-support` must be off) and the host literals, and it runs
+`--self-test` first so a passing run cannot be a scanner that never matches
+anything. A deliberate exemption is written on the line itself as
+`// network-surface: allow <reason>`, which keeps it visible in review.
+
+Until M1.2 the tree contains **zero** outbound clients; the check reports that
+state rather than failing, and begins asserting the single family once `ureq`
+lands.
