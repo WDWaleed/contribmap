@@ -30,3 +30,6 @@ commit_dates_2027.txt
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# --- Agent workspace data (not part of the product) ---------------------------
+.workbuddy-ai/

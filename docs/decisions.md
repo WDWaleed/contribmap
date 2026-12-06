@@ -66,13 +66,51 @@ the first build-script link. MSYS2 is installed, and the GNU toolchain ships its
 own mingw runtime, so it builds without any further system package.
 
 **Consequences.** `cargo build` in a plain shell selects the MSVC build of
-`1.99.1` and fails, because the version-only channel resolves to the host triple.
-Until that is resolved, prefix commands with
-`RUSTUP_TOOLCHAIN=1.99.1-x86_64-pc-windows-gnu`, or make that the rustup
-default. Two ways to settle it permanently: install Visual Studio Build Tools
-with the C++ workload (restores the standard MSVC path and matches CI), or make
-the GNU toolchain the machine default. Nothing in the repository depends on the
-choice; no host-specific setting is committed.
+`1.99.1`, because a version-only channel resolves to the host triple. Resolved
+by a **rustup directory override** rather than by changing the committed file:
+
+```sh
+rustup override set 1.99.1-x86_64-pc-windows-gnu   # in this repository
+```
+
+Plain `cargo` now works here, other projects are unaffected, nothing
+host-specific enters git, and the override is reversed with
+`rustup override unset` if MSVC is ever installed.
+
+**Evidence for the choice.** The whole planned dependency stack — `ureq` 3 with
+`rustls` and `aws-lc-rs`, `axum` 0.8, `tokio` 1.54, `rust-embed` 8 — was built
+and linked under this toolchain before deciding, so the choice rests on a
+measurement rather than on the target's reputation. CI builds MSVC on
+`windows-latest` from M0.3, so both toolchains are exercised.
+
+## Recorded inputs (M0.2)
+
+Answers given on 2026-12-06. Personal values (e-mail addresses, local paths, the
+GitHub login) live only in the git-ignored `contribmap.toml` and are deliberately
+not repeated in this file.
+
+| Ask | Answer |
+|---|---|
+| A0 | No deadline. No milestone is compressed, and M7 stays optional on its own merits. |
+| A1 | Name stays `contribmap`. Licence: dual **MIT OR Apache-2.0** (`LICENSE-MIT`, `LICENSE-APACHE`, `license` in `[workspace.package]`). A GitHub remote exists and is already configured as `origin`, so CI, compare links and the release workflow are live rather than inert. |
+| A2 | One author address only; recorded in the local config. |
+| A3 | Root `D:/Web Dev Projects` (46 clones at depth ≤ 4), plus one explicit repository outside it, recorded as `[[local.repo]]` in the local config. One-time walk consented. |
+| A4 | The plan is `plans/commit_dates_2027.txt` alone: 135 text days, no background days. The two CSV files were visualisation experiments and are not used. Target 12, treated as a runtime setting (`--target`, GUI selector), applied uniformly to every text day. |
+| A5 | Windows 11 (10.0.26200), Git Bash in VS Code, git 2.55.0, Node 22.23.4 / npm 10.9.9, `gh` not installed — so `token_source = "env"`. |
+
+Further decisions taken with the answers:
+
+- **`count_merge_commits` defaults to `true`** (D7, updated in the plan on the
+  same date). Experiment 2 has not been run, so an over-count can only be caught
+  by reconciliation.
+- **Experiment 4 uses four uniform variants** — `7x30`, `12x30`, `12x135`,
+  `7x135` — dated from the day list, run in ascending order on the real account
+  with a public throwaway repository, deleting and verifying between runs.
+- **Cautions D28 (a)–(g) were stated in plain words** before this milestone: the
+  grid column offset, the unverified GitHub behaviours, the target-versus-level
+  distinction, the squash-merge limitation, the token plan, the one-time
+  discovery walk, and commit-only attribution. No objection was recorded.
+
 
 ### 2026-12-06 — Generator gained `--variant` and `--dates`
 

@@ -1,0 +1,60 @@
+# Example configuration for contribmap.
+#
+# Copy this file to `contribmap.toml` in the directory you run the tool from
+# (it is git-ignored) and replace every placeholder. The real file holds your
+# e-mail addresses and paths, so it is never committed.
+#
+# Precedence: command-line flag > environment variable (CONTRIBMAP_*) > this
+# file > built-in default. Unknown keys are an error, so typos cannot be
+# ignored silently.
+#
+# There is no token key. The GitHub token comes from the environment
+# (CONTRIBMAP_GITHUB_TOKEN) or from `gh auth token`, and is never written to a
+# configuration file, a cache, a log or an export.
+
+source = "both"                  # "both" (default), "github" (no clones), "local" (no network)
+year = 2027
+plan = "plans/commit_dates_2027.txt"
+target_contributions = 12        # contributions you want on each text day; a count, not a GitHub level
+contrast_warn_level = 3          # warn when a non-text day reaches this level
+redact = false                   # true: hash repository names, paths, logins and subjects in every output
+
+[github]
+login = "your-login"             # checked against the account the token belongs to
+token_source = "env"             # "env" (CONTRIBMAP_GITHUB_TOKEN) or "gh" (gh auth token)
+allow_local_fallback = false     # true: fall back to local commits only when GitHub is unreachable
+api_cache_ttl_minutes = 30       # current-year cache lifetime
+past_year_ttl_hours = 24         # lifetime for a year that is already over
+request_timeout_secs = 20
+
+[local]                          # optional when source = "github"
+emails = ["you@example.com", "00000000+your-login@users.noreply.github.com"]
+roots = ["~/code"]               # walked once, then cached; optional
+max_depth = 4
+exclude_globs = ["**/node_modules/**", "**/target/**"]
+count_merge_commits = true       # GitHub counts a displayed merge commit; --no-merges opts out
+git_timeout_secs = 60
+# jobs = 8                       # default: min(CPU cores, 8)
+
+# Repeat this block for every clone outside the roots, or to exclude one.
+[[local.repo]]
+path = "~/code/a-fork"
+exclude = true
+# pages_site = true              # your assertion that this repository has a project site,
+#                                # which makes gh-pages commits eligible
+
+[projection]
+model = "active_day_quartiles"   # "quarters_of_max" is the legacy model, kept for comparison
+include = ["unpushed", "pending", "unreflected_future"]
+min_fit = 0.9                    # below this the projection is labelled unreliable
+
+[palette]                        # projected, plan and diff cells only; actual cells use GitHub's colours
+l0 = "#151b23"
+l1 = "#033a16"
+l2 = "#196c2e"
+l3 = "#2ea043"
+l4 = "#56d364"
+
+[server]
+port = 0                         # 0 = pick a free port
+open = true                      # open the browser on start
