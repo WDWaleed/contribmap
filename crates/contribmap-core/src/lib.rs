@@ -7,8 +7,10 @@
 //! (for example "actual figures are never recomputed", §0 rule 11) holds for
 //! every surface.
 //!
-//! Modules are added milestone by milestone; this file currently declares only
-//! the test-support boundary.
+//! Modules are added milestone by milestone.
+
+pub mod clock;
+pub mod config;
 
 /// Hooks that exist only in test builds.
 ///

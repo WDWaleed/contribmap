@@ -1,20 +1,128 @@
-//! Command-line entry point for `contribmap`.
+//! Command-line entry point.
 //!
-//! This milestone only establishes the binary, its name and its version; the
-//! subcommands arrive at M0.4 and are filled in milestone by milestone.
+//! Responsibilities here are narrow on purpose: parse, load configuration,
+//! resolve the clock, report what was resolved, and dispatch. Every subcommand
+//! is a stub until its milestone, and a stub exits 1 rather than pretending to
+//! have worked.
 
-use clap::Parser;
+mod args;
 
-/// Check a commit-art plan against the GitHub contribution graph.
-///
-/// Reports what GitHub shows (the actual layer) next to what your local clones
-/// contain but GitHub has not counted yet (the projection), always labelled so
-/// the two can never be confused.
-#[derive(Debug, Parser)]
-#[command(name = "contribmap", version, about, long_about = None)]
-struct Cli {}
+use std::io::IsTerminal;
+use std::process::ExitCode;
 
-fn main() -> std::process::ExitCode {
-    Cli::parse();
-    std::process::ExitCode::SUCCESS
+use clap::{CommandFactory, Parser};
+use contribmap_core::clock;
+use contribmap_core::config::{self, ConfigError};
+
+use crate::args::Cli;
+
+/// Why a run stopped before doing anything.
+enum Failure {
+    /// The configuration could not be read, parsed or accepted.
+    Config(ConfigError),
+    /// The subcommand exists but has not been implemented yet.
+    NotImplemented(&'static str),
+}
+
+impl Failure {
+    /// The exit code from D23.
+    fn exit_code(&self) -> u8 {
+        match self {
+            Failure::Config(_) => 2,
+            Failure::NotImplemented(_) => 1,
+        }
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failure::Config(error) => write!(formatter, "{error}"),
+            Failure::NotImplemented(name) => write!(formatter, "`{name}` is not implemented yet"),
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(&cli) {
+        Ok(code) => code,
+        Err(failure) => {
+            let label = if use_colour(cli.global.no_color) {
+                "\u{1b}[1;31merror\u{1b}[0m"
+            } else {
+                "error"
+            };
+            eprintln!("{label}: {failure}");
+            ExitCode::from(failure.exit_code())
+        }
+    }
+}
+
+fn run(cli: &Cli) -> Result<ExitCode, Failure> {
+    let loaded = config::load(&cli.global.overrides(), |name| std::env::var(name).ok())
+        .map_err(Failure::Config)?;
+
+    let today = clock::resolve(cli.global.today).today();
+
+    for note in &loaded.notes {
+        eprintln!("note: {note}");
+    }
+
+    if cli.global.verbose {
+        report(&loaded, today);
+    }
+
+    match &cli.command {
+        Some(command) => Err(Failure::NotImplemented(command.name())),
+        None => {
+            // No subcommand is not an error; show what is available.
+            Cli::command()
+                .print_help()
+                .map_err(|_| Failure::NotImplemented("help"))?;
+            println!();
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+/// Everything the run resolved, on stderr, so stdout stays clean for data.
+fn report(loaded: &config::Loaded, today: chrono::NaiveDate) {
+    let settings = &loaded.config;
+    let path = loaded.path.as_ref().map_or_else(
+        || "(built-in defaults)".to_owned(),
+        |path| path.display().to_string(),
+    );
+    let include: Vec<&str> = settings
+        .projection
+        .include
+        .iter()
+        .map(|term| match term {
+            config::Include::Unpushed => "unpushed",
+            config::Include::Pending => "pending",
+            config::Include::UnreflectedFuture => "unreflected_future",
+        })
+        .collect();
+
+    eprintln!("contribmap {}", env!("CARGO_PKG_VERSION"));
+    eprintln!("config: {path}");
+    eprintln!("today: {today}");
+    eprintln!("source: {}", settings.source.as_str());
+    eprintln!("year: {}", settings.resolved_year(today));
+    eprintln!("target: {}", settings.target_contributions);
+    eprintln!("merges: {}", settings.local.count_merge_commits);
+    eprintln!("model: {}", settings.projection.model.as_str());
+    eprintln!("include: {}", include.join(","));
+}
+
+/// Whether ANSI colour may be used: not when asked off, not when `NO_COLOR` is
+/// set to any non-empty value, and not when stderr is not a terminal.
+fn use_colour(no_color_flag: bool) -> bool {
+    if no_color_flag {
+        return false;
+    }
+    if std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()) {
+        return false;
+    }
+    std::io::stderr().is_terminal()
 }

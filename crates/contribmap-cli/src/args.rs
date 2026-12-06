@@ -1,0 +1,282 @@
+//! The command-line surface.
+//!
+//! The shape is final from M0.4 even though most subcommands are stubs: later
+//! milestones fill them in, and a flag that exists now keeps its meaning.
+//! `--target` is a count the user picks, never a GitHub level (D13).
+
+use std::path::PathBuf;
+
+use chrono::NaiveDate;
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use contribmap_core::config::{Include, Model, Overrides, Source};
+
+/// Check a commit-art plan against the GitHub contribution graph.
+///
+/// Reports what GitHub shows (the actual layer) next to what your local clones
+/// contain but GitHub has not counted yet (the projection), always labelled so
+/// the two can never be confused.
+#[derive(Debug, Parser)]
+#[command(name = "contribmap", version, long_about = None)]
+pub struct Cli {
+    /// Options that apply to every subcommand.
+    #[command(flatten)]
+    pub global: Global,
+
+    /// What to do. Run without one to see this list.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// Flags accepted before or after the subcommand.
+#[derive(Debug, Args)]
+pub struct Global {
+    /// Configuration file to read instead of the default locations.
+    #[arg(long, global = true, value_name = "FILE")]
+    pub config: Option<PathBuf>,
+
+    /// Plan year to report on.
+    #[arg(long, global = true, value_name = "YEAR")]
+    pub year: Option<i32>,
+
+    /// Which layers to use.
+    #[arg(long, global = true, value_enum, value_name = "MODE")]
+    pub source: Option<SourceArg>,
+
+    /// Contributions wanted on each text day; a count, not a level.
+    #[arg(long, global = true, value_name = "N")]
+    pub target: Option<u32>,
+
+    /// Local-only terms to include in the projection.
+    #[arg(
+        long,
+        global = true,
+        value_delimiter = ',',
+        value_enum,
+        value_name = "TERMS"
+    )]
+    pub include: Option<Vec<IncludeArg>>,
+
+    /// Count merge commits (the default).
+    #[arg(long, global = true, conflicts_with = "no_merges")]
+    pub merges: bool,
+
+    /// Leave merge commits out.
+    #[arg(long = "no-merges", global = true, conflicts_with = "merges")]
+    pub no_merges: bool,
+
+    /// Level model used for projections.
+    #[arg(long, global = true, value_enum, value_name = "MODEL")]
+    pub model: Option<ModelArg>,
+
+    /// Machine-readable output on stdout.
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// Never emit ANSI colour, whatever the terminal supports.
+    #[arg(long = "no-color", global = true)]
+    pub no_color: bool,
+
+    /// Ignore the caches for this run.
+    #[arg(long = "no-cache", global = true)]
+    pub no_cache: bool,
+
+    /// Refetch from GitHub even inside the cache lifetime.
+    #[arg(long, global = true)]
+    pub refresh: bool,
+
+    /// Fall back to local commits only when GitHub is unavailable.
+    #[arg(long = "allow-local-fallback", global = true)]
+    pub allow_local_fallback: bool,
+
+    /// Treat this date as today.
+    #[arg(long, global = true, value_name = "YYYY-MM-DD")]
+    pub today: Option<NaiveDate>,
+
+    /// Hash repository names, paths, logins and subjects in every output.
+    #[arg(long, global = true)]
+    pub redact: bool,
+
+    /// Repositories to scan in parallel.
+    #[arg(long, global = true, value_name = "N")]
+    pub jobs: Option<usize>,
+
+    /// Explain what the tool resolved and where it read it from.
+    #[arg(long, global = true)]
+    pub verbose: bool,
+}
+
+impl Global {
+    /// Translates the flags into the overrides the loader understands.
+    #[must_use]
+    pub fn overrides(&self) -> Overrides {
+        Overrides {
+            config: self.config.clone(),
+            year: self.year,
+            source: self.source.map(Source::from),
+            target: self.target,
+            include: self
+                .include
+                .as_ref()
+                .map(|terms| terms.iter().copied().map(Include::from).collect()),
+            merges: if self.no_merges {
+                Some(false)
+            } else if self.merges {
+                Some(true)
+            } else {
+                None
+            },
+            model: self.model.map(Model::from),
+            redact: self.redact.then_some(true),
+            jobs: self.jobs,
+            allow_local_fallback: self.allow_local_fallback.then_some(true),
+        }
+    }
+}
+
+/// `--source`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SourceArg {
+    /// GitHub and local clones.
+    Both,
+    /// GitHub only.
+    Github,
+    /// Local clones only; no network.
+    Local,
+}
+
+impl From<SourceArg> for Source {
+    fn from(value: SourceArg) -> Self {
+        match value {
+            SourceArg::Both => Source::Both,
+            SourceArg::Github => Source::Github,
+            SourceArg::Local => Source::Local,
+        }
+    }
+}
+
+/// `--model`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ModelArg {
+    /// Quartiles of the year's active days.
+    #[value(name = "active_day_quartiles")]
+    ActiveDayQuartiles,
+    /// Fractions of the target. Legacy.
+    #[value(name = "quarters_of_max")]
+    QuartersOfMax,
+}
+
+impl From<ModelArg> for Model {
+    fn from(value: ModelArg) -> Self {
+        match value {
+            ModelArg::ActiveDayQuartiles => Model::ActiveDayQuartiles,
+            ModelArg::QuartersOfMax => Model::QuartersOfMax,
+        }
+    }
+}
+
+/// `--include`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum IncludeArg {
+    /// Unpushed commits on the default branch.
+    Unpushed,
+    /// Commits reachable only from other branches.
+    Pending,
+    /// Future-dated commits GitHub has not counted.
+    #[value(name = "unreflected_future")]
+    UnreflectedFuture,
+}
+
+impl From<IncludeArg> for Include {
+    fn from(value: IncludeArg) -> Self {
+        match value {
+            IncludeArg::Unpushed => Include::Unpushed,
+            IncludeArg::Pending => Include::Pending,
+            IncludeArg::UnreflectedFuture => Include::UnreflectedFuture,
+        }
+    }
+}
+
+/// Everything the tool will eventually do.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Write a configuration file from the shipped example.
+    Init,
+
+    /// Print the contribution calendar as GitHub reports it.
+    Calendar,
+
+    /// Inspect GitHub access and the API surface.
+    Github,
+
+    /// Scan the local clones.
+    Scan,
+
+    /// Find clones under the configured roots.
+    Discover,
+
+    /// List the repositories GitHub knows and whether they are cloned.
+    Repos,
+
+    /// The at-a-glance summary.
+    Status,
+
+    /// One day in detail.
+    Day {
+        /// The day to show, as YYYY-MM-DD.
+        date: NaiveDate,
+    },
+
+    /// One row per text day.
+    #[command(name = "text-days")]
+    TextDays,
+
+    /// Commit contributions per repository on text days.
+    Distribution,
+
+    /// Compare local commits with the API's per-repository counts.
+    Reconcile,
+
+    /// The year as a grid.
+    Graph,
+
+    /// Write the report as JSON or CSV.
+    Export,
+
+    /// Fail when the plan is not being met.
+    Check,
+
+    /// Report how well the level model reproduces GitHub's levels.
+    Calibrate,
+
+    /// Inspect or clear the caches.
+    Cache,
+
+    /// Serve the local web interface.
+    Serve,
+}
+
+impl Command {
+    /// The subcommand's own name, for messages.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            Command::Init => "init",
+            Command::Calendar => "calendar",
+            Command::Github => "github",
+            Command::Scan => "scan",
+            Command::Discover => "discover",
+            Command::Repos => "repos",
+            Command::Status => "status",
+            Command::Day { .. } => "day",
+            Command::TextDays => "text-days",
+            Command::Distribution => "distribution",
+            Command::Reconcile => "reconcile",
+            Command::Graph => "graph",
+            Command::Export => "export",
+            Command::Check => "check",
+            Command::Calibrate => "calibrate",
+            Command::Cache => "cache",
+            Command::Serve => "serve",
+        }
+    }
+}
