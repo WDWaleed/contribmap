@@ -52,7 +52,7 @@ struct Args {
     #[arg(long, value_enum)]
     experiment: ExperimentArg,
 
-    /// Variant for experiment 4: 7x30, 12x30, 7x135 or 12x135.
+    /// Variant for experiment 4: 7x30, 12x30, 7x135, 12x135 or 1x230.
     #[arg(long, value_parser = parse_variant)]
     variant: Option<Variant>,
 
@@ -79,7 +79,7 @@ struct Args {
 
 fn parse_variant(label: &str) -> Result<Variant, String> {
     Variant::from_label(label).ok_or_else(|| {
-        format!("unknown variant {label:?}; expected one of 7x30, 12x30, 7x135, 12x135")
+        format!("unknown variant {label:?}; expected one of 7x30, 12x30, 7x135, 12x135, 1x230")
     })
 }
 
@@ -105,7 +105,7 @@ fn build(args: &Args) -> Result<Summary, Box<dyn std::error::Error>> {
         ExperimentArg::Ties => {
             let variant = args
                 .variant
-                .ok_or("experiment 4 needs --variant <7x30|12x30|7x135|12x135>")?;
+                .ok_or("experiment 4 needs --variant <7x30|12x30|7x135|12x135|1x230>")?;
             Experiment::Ties(variant)
         }
         ExperimentArg::TimeZone => Experiment::TimeZone,

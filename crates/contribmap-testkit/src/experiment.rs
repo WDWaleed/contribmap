@@ -50,15 +50,21 @@ pub enum Variant {
     Seven135,
     /// 12 commits on each of 135 days.
     Twelve135,
+    /// One commit on each of 230 days: every day of 2026 that is not a text
+    /// day (365 − 135). Measures how a full background year changes the levels
+    /// of the text days.
+    One230,
 }
 
 impl Variant {
-    /// The four variants, in the order the plan recommends running them.
-    pub const ALL: [Variant; 4] = [
+    /// The art variants in the order the plan recommends running them, followed
+    /// by the background variant used for the visual comparison.
+    pub const ALL: [Variant; 5] = [
         Variant::Seven30,
         Variant::Twelve30,
         Variant::Twelve135,
         Variant::Seven135,
+        Variant::One230,
     ];
 
     /// Commits per day.
@@ -67,6 +73,7 @@ impl Variant {
         match self {
             Variant::Seven30 | Variant::Seven135 => 7,
             Variant::Twelve30 | Variant::Twelve135 => 12,
+            Variant::One230 => 1,
         }
     }
 
@@ -76,6 +83,7 @@ impl Variant {
         match self {
             Variant::Seven30 | Variant::Twelve30 => 30,
             Variant::Seven135 | Variant::Twelve135 => 135,
+            Variant::One230 => 230,
         }
     }
 
@@ -93,6 +101,7 @@ impl Variant {
             Variant::Twelve30 => "12x30",
             Variant::Seven135 => "7x135",
             Variant::Twelve135 => "12x135",
+            Variant::One230 => "1x230",
         }
     }
 

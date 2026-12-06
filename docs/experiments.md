@@ -113,6 +113,15 @@ nothing.
 **Note on variant `12x135`:** on a real account it is not a rehearsal, it *is*
 the artwork. That is why it comes after the smaller variants.
 
+**Background comparison (`1x230`).** One commit on each of the 230 days of 2026
+that are not text days (365 − 135), generated into a **separate repository** so
+that it can be deleted on its own. Pushed alongside `12x135` it fills the whole
+year: 1,620 contributions on the glyphs, 230 everywhere else. This is the visual
+test of the `contrast` warning — whether a busy background changes the level of
+the text days. Watch which level the background takes: 230 days tied at one
+commit may land mid-tone rather than at the faintest shade, which is the same
+tie behaviour as above showing up in a second place.
+
 ## Experiment 5 — calendar date versus commit time zone
 
 Three commits on three otherwise empty days:

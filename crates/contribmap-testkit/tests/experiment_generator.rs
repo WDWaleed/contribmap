@@ -215,6 +215,7 @@ fn variants_report_their_own_shape() {
         (Variant::Twelve30, 12, 30),
         (Variant::Seven135, 7, 135),
         (Variant::Twelve135, 12, 135),
+        (Variant::One230, 1, 230),
     ] {
         assert_eq!(variant.per_day(), per_day);
         assert_eq!(variant.days(), days);
