@@ -93,13 +93,18 @@ impl GhStub {
 
 /// The script body for Unix hosts.
 ///
-/// `$0` is the script's own path, so `"$0.payload"` is the payload beside it.
+/// The payload is looked up beside the script with `dirname "$0"`, and its name
+/// must match what [`GhStub::write`] writes. Getting that wrong is invisible on
+/// Windows, which is why `the_script_points_at_the_payload` reads the script
+/// back rather than trusting it.
 fn unix_script(behaviour: Behaviour) -> String {
     match behaviour {
-        Behaviour::Succeeds => "#!/bin/sh\ncat \"$0.payload\"\n".to_string(),
-        Behaviour::Fails => "#!/bin/sh\ncat \"$0.payload\" >&2\nexit 1\n".to_string(),
+        Behaviour::Succeeds => "#!/bin/sh\ncat \"$(dirname \"$0\")/payload.txt\"\n".to_string(),
+        Behaviour::Fails => {
+            "#!/bin/sh\ncat \"$(dirname \"$0\")/payload.txt\" >&2\nexit 1\n".to_string()
+        }
         Behaviour::Slow(seconds) => {
-            format!("#!/bin/sh\nsleep {seconds}\ncat \"$0.payload\"\n")
+            format!("#!/bin/sh\nsleep {seconds}\ncat \"$(dirname \"$0\")/payload.txt\"\n")
         }
     }
 }
@@ -119,5 +124,45 @@ fn windows_script(behaviour: Behaviour) -> String {
             "@echo off\r\nping -n {} 127.0.0.1 >nul\r\ntype \"%~dp0payload.txt\"\r\n",
             seconds + 1
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use tempfile::TempDir;
+
+    #[test]
+    fn the_script_points_at_the_payload_it_wrote() {
+        let dir = TempDir::new().expect("temporary directory");
+        let stub = GhStub::succeeds(dir.path(), "a-token").expect("a stub");
+
+        let script = stub.args().last().expect("the script argument");
+        let body = fs::read_to_string(script).expect("the script body");
+
+        assert!(
+            body.contains("payload.txt"),
+            "the script does not name the payload: {body}"
+        );
+        assert!(
+            dir.path().join("payload.txt").exists(),
+            "the payload was not written where the script looks"
+        );
+    }
+
+    #[test]
+    fn every_behaviour_writes_a_payload_beside_its_script() {
+        let dir = TempDir::new().expect("temporary directory");
+
+        for stub in [
+            GhStub::succeeds(dir.path(), "a").expect("a stub"),
+            GhStub::fails(dir.path(), "b").expect("a stub"),
+            GhStub::slow(dir.path(), 1, "c").expect("a stub"),
+        ] {
+            let script = stub.args().last().expect("the script argument");
+            let body = fs::read_to_string(script).expect("the script body");
+            assert!(body.contains("payload.txt"), "{body}");
+        }
     }
 }
