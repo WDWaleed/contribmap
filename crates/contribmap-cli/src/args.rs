@@ -203,7 +203,11 @@ pub enum Command {
     Init,
 
     /// Print the contribution calendar as GitHub reports it.
-    Calendar,
+    Calendar {
+        /// Explain this day in detail: its count, level and repositories.
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        day: Option<NaiveDate>,
+    },
 
     /// Inspect GitHub access and the API surface.
     Github {
@@ -286,7 +290,7 @@ impl Command {
     pub fn name(&self) -> &'static str {
         match self {
             Command::Init => "init",
-            Command::Calendar => "calendar",
+            Command::Calendar { .. } => "calendar",
             Command::Github { .. } => "github",
             Command::Scan => "scan",
             Command::Discover => "discover",

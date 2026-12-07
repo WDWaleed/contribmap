@@ -112,6 +112,21 @@ pub struct Cached {
     pub freshness: Freshness,
 }
 
+/// How a cached fetch should behave.
+#[derive(Debug, Clone, Copy)]
+pub struct CacheOptions<'a> {
+    /// The cache, or `None` for `--no-cache`.
+    pub cache: Option<&'a ApiCache>,
+    /// The instant to judge ages by.
+    pub now: DateTime<Utc>,
+    /// Skip the read but still write (`--refresh`).
+    pub refresh: bool,
+    /// The lifetime a hit must be inside.
+    pub ttl: Duration,
+    /// The scopes to key with, when they are known.
+    pub scopes: &'a [String],
+}
+
 /// One request's cache key.
 #[derive(Debug, Clone)]
 pub struct Key {

@@ -16,7 +16,8 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde_json::{json, Value};
 
 use crate::calendar::{ActualCalendar, ContributionDay, GhLevel, YearGrid};
-use crate::github::{Client, GithubError, Viewer};
+use crate::github::cache::{cached_query, CacheOptions, Freshness, Key};
+use crate::github::{Client, GithubError, TokenKind, Viewer};
 
 /// The largest `from`–`to` difference GitHub accepted (D21, measured 2026-12-07:
 /// 366 days accepted, 400 rejected with *"must not exceed 1 year"*).
@@ -57,19 +58,104 @@ pub fn fetch(
     year: i32,
     fetched_at: DateTime<Utc>,
 ) -> Result<ActualCalendar, GithubError> {
-    fetch_with_span(client, year, fetched_at, MAX_SPAN_DAYS)
+    run(
+        |document, variables| {
+            client
+                .graphql(document, variables)
+                .map(|response| (response.data, response.scopes))
+        },
+        year,
+        fetched_at,
+        MAX_SPAN_DAYS,
+        Vec::new(),
+    )
+}
+
+/// Fetches `year`'s calendar through the cache, reporting how fresh it is.
+///
+/// # Errors
+///
+/// [`GithubError`] when there is no answer and no usable cached one.
+pub fn fetch_cached(
+    client: &Client,
+    year: i32,
+    options: CacheOptions<'_>,
+) -> Result<(ActualCalendar, Freshness), GithubError> {
+    let CacheOptions {
+        cache,
+        now,
+        refresh,
+        ttl,
+        scopes,
+    } = options;
+    let mut freshness = Freshness::Fresh;
+    let calendar = run(
+        |document, variables| {
+            let key = Key {
+                name: "calendar".to_string(),
+                document,
+                variables,
+                query_set: QUERY_SET,
+                kind: TokenKind::Unknown,
+                scopes: Some(scopes.to_vec()),
+            };
+            let cached = cached_query(client, cache, &key, ttl, now, refresh)?;
+            freshness = worst(freshness, cached.freshness);
+            Ok((cached.data, None))
+        },
+        year,
+        now,
+        MAX_SPAN_DAYS,
+        scopes.to_vec(),
+    )?;
+    Ok((calendar, freshness))
+}
+
+/// The query-set version: bump it when a document changes meaning.
+const QUERY_SET: u32 = 1;
+
+fn worst(left: Freshness, right: Freshness) -> Freshness {
+    match (left, right) {
+        (Freshness::Stale(age), _) | (_, Freshness::Stale(age)) => Freshness::Stale(age),
+        (Freshness::Cached(age), _) | (_, Freshness::Cached(age)) => Freshness::Cached(age),
+        _ => Freshness::Fresh,
+    }
 }
 
 /// [`fetch`] with the window length made explicit.
 ///
 /// A year needs one window, so the splitting path would otherwise never run in a
 /// test. This is the seam that lets it run.
+#[cfg(test)]
 pub(crate) fn fetch_with_span(
     client: &Client,
     year: i32,
     fetched_at: DateTime<Utc>,
     max_span: i64,
 ) -> Result<ActualCalendar, GithubError> {
+    run(
+        |document, variables| {
+            client
+                .graphql(document, variables)
+                .map(|response| (response.data, response.scopes))
+        },
+        year,
+        fetched_at,
+        max_span,
+        Vec::new(),
+    )
+}
+
+fn run<F>(
+    mut query: F,
+    year: i32,
+    fetched_at: DateTime<Utc>,
+    max_span: i64,
+    scopes_fallback: Vec<String>,
+) -> Result<ActualCalendar, GithubError>
+where
+    F: FnMut(&'static str, Value) -> Result<(Value, Option<String>), GithubError>,
+{
     let grid = YearGrid::new(year);
     let windows = plan(grid.first(), grid.last(), max_span);
 
@@ -80,15 +166,15 @@ pub(crate) fn fetch_with_span(
     let mut scopes = Vec::new();
 
     for (from, to) in &windows {
-        let response = client.graphql(
+        let (data, header) = query(
             CALENDAR_QUERY,
             json!({ "from": stamp(*from), "to": stamp(*to) }),
         )?;
-        let window = parse(&response.data)?;
+        let window = parse(&data)?;
 
         if viewer.is_none() {
             viewer = Some(window.viewer);
-            scopes = scopes_of(&response);
+            scopes = header.map_or_else(|| scopes_fallback.clone(), |text| split_scopes(&text));
         }
 
         total = total.saturating_add(window.total);
@@ -265,14 +351,12 @@ fn text(value: &Value, field: &'static str) -> Result<String, GithubError> {
         .ok_or(GithubError::SchemaMismatch { field })
 }
 
-fn scopes_of(response: &crate::github::Response) -> Vec<String> {
-    response.scopes.as_deref().map_or_else(Vec::new, |text| {
-        text.split(',')
-            .map(str::trim)
-            .filter(|scope| !scope.is_empty())
-            .map(str::to_string)
-            .collect()
-    })
+fn split_scopes(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|scope| !scope.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// A `DateTime` argument at midnight UTC.

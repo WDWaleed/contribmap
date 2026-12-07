@@ -4,4 +4,5 @@
 //! argument shapes live in `args.rs` so the whole command line can be read in
 //! one place.
 
+pub mod calendar;
 pub mod github;

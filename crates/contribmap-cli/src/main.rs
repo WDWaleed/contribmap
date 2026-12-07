@@ -87,6 +87,9 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
 
     match &cli.command {
         Some(Command::Github { command }) => commands::github::run(command, &loaded, today),
+        Some(Command::Calendar { day }) => {
+            commands::calendar::run(&cli.global, &loaded, today, *day)
+        }
         Some(command) => Err(Failure::NotImplemented(command.name())),
         None => {
             // No subcommand is not an error; show what is available.
@@ -130,7 +133,7 @@ fn report(loaded: &config::Loaded, today: chrono::NaiveDate) {
 
 /// Whether ANSI colour may be used: not when asked off, not when `NO_COLOR` is
 /// set to any non-empty value, and not when stderr is not a terminal.
-fn use_colour(no_color_flag: bool) -> bool {
+pub fn use_colour(no_color_flag: bool) -> bool {
     if no_color_flag {
         return false;
     }

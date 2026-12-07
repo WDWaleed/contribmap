@@ -17,7 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Duration, NaiveDate};
 use serde_json::{json, Value};
 
-use crate::github::{Client, GithubError};
+use crate::github::cache::{cached_query, CacheOptions, Freshness, Key};
+use crate::github::{Client, GithubError, TokenKind};
 
 /// How many repositories one breakdown request may return.
 pub const MAX_REPOSITORIES: u64 = 100;
@@ -382,6 +383,67 @@ pub fn breakdown(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<CommitBreakdown, GithubError> {
+    run(
+        |document, variables| {
+            client
+                .graphql(document, variables)
+                .map(|response| response.data)
+        },
+        from,
+        to,
+    )
+}
+
+/// Fetches a breakdown through the cache, reporting how fresh it is.
+///
+/// # Errors
+///
+/// [`GithubError`] when there is no answer and no usable cached one.
+pub fn breakdown_cached(
+    client: &Client,
+    from: NaiveDate,
+    to: NaiveDate,
+    options: CacheOptions<'_>,
+) -> Result<(CommitBreakdown, Freshness), GithubError> {
+    let CacheOptions {
+        cache,
+        now,
+        refresh,
+        ttl,
+        scopes,
+    } = options;
+    let mut freshness = Freshness::Fresh;
+    let breakdown = run(
+        |document, variables| {
+            let key = Key {
+                name: "breakdown".to_string(),
+                document,
+                variables,
+                query_set: QUERY_SET,
+                kind: TokenKind::Unknown,
+                scopes: Some(scopes.to_vec()),
+            };
+            let cached = cached_query(client, cache, &key, ttl, now, refresh)?;
+            freshness = match (freshness, cached.freshness) {
+                (Freshness::Stale(age), _) | (_, Freshness::Stale(age)) => Freshness::Stale(age),
+                (Freshness::Cached(age), _) | (_, Freshness::Cached(age)) => Freshness::Cached(age),
+                _ => Freshness::Fresh,
+            };
+            Ok(cached.data)
+        },
+        from,
+        to,
+    )?;
+    Ok((breakdown, freshness))
+}
+
+/// The query-set version: bump it when a document changes meaning.
+const QUERY_SET: u32 = 1;
+
+fn run<F>(mut query: F, from: NaiveDate, to: NaiveDate) -> Result<CommitBreakdown, GithubError>
+where
+    F: FnMut(&'static str, Value) -> Result<Value, GithubError>,
+{
     let mut rows: BTreeMap<(NaiveDate, String), (RepoRef, u32)> = BTreeMap::new();
     let mut windows = Vec::new();
     let mut notes = Vec::new();
@@ -407,7 +469,7 @@ pub fn breakdown(
         }
         fetched += 1;
 
-        let response = client.graphql(
+        let data = query(
             BREAKDOWN_QUERY,
             json!({
                 "from": stamp(start),
@@ -415,7 +477,7 @@ pub fn breakdown(
                 "max": MAX_REPOSITORIES,
             }),
         )?;
-        let parsed = parse_breakdown(&response.data)?;
+        let parsed = parse_breakdown(&data)?;
 
         let mut limits = Vec::new();
         if u64::from(parsed.repos) >= MAX_REPOSITORIES {

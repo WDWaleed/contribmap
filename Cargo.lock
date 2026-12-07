@@ -270,9 +270,11 @@ dependencies = [
  "comfy-table",
  "contribmap-core",
  "contribmap-testkit",
+ "directories",
  "owo-colors",
  "predicates",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 
