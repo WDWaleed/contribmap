@@ -267,8 +267,16 @@ mod tests {
         let grid = YearGrid::new(2027);
 
         assert_eq!(grid.cell(date(2027, 1, 1)), (0, 5), "1 January is a Friday");
-        assert_eq!(grid.cell(date(2027, 1, 2)), (0, 6), "2 January is a Saturday");
-        assert_eq!(grid.cell(date(2027, 1, 3)), (1, 0), "3 January is the first Sunday");
+        assert_eq!(
+            grid.cell(date(2027, 1, 2)),
+            (0, 6),
+            "2 January is a Saturday"
+        );
+        assert_eq!(
+            grid.cell(date(2027, 1, 3)),
+            (1, 0),
+            "3 January is the first Sunday"
+        );
     }
 
     #[test]
@@ -337,7 +345,8 @@ mod tests {
             // 31 December, which is the number of week starts the year needs.
             let first = date(year, 1, 1);
             let last = date(year, 12, 31);
-            let mut sunday = first - Duration::days(i64::from(first.weekday().num_days_from_sunday()));
+            let mut sunday =
+                first - Duration::days(i64::from(first.weekday().num_days_from_sunday()));
             let mut columns = 0;
             while sunday <= last {
                 columns += 1;
