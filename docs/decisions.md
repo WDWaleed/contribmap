@@ -500,3 +500,38 @@ year always fits in one window, so this only affects a future multi-year fetch;
 **Still unverified.** The palette hex codes (D12) stay unverified: the calendar
 returns GitHub's own colour per day, so the palette for *projected* cells can only
 be compared against a real calendar, which arrives at M1.6.
+
+### 2026-12-07 — The owner commits to private repositories (M1.4's 🛑 answered)
+
+**Answer.** Yes, the owner does commit to private repositories.
+
+**What follows.** The M1.2 verification run saw 12 repositories in the breakdown
+and **none of them private**, against 7 private repositories in the repository
+list. Since private work does happen, the breakdown is not omitting private
+repositories because there is nothing to omit: this fine-grained token does not
+itemise them. Therefore:
+
+- a window whose `restrictedContributionsCount` is non-zero is
+  **`VisibilityLimited`**, never `Complete`, however tidy its arithmetic looks;
+- `non_itemised(d) = actual(d) − api_commits(d)` absorbs private activity on
+  private-active days, and a positive remainder there is the expected answer, not
+  a defect to be clamped;
+- the `classic read:user + repo` fallback that might have itemised them was
+  declined at A7, so this is the permanent shape of the data, not a temporary
+  gap. It is labelled, not hidden.
+
+**One inference left open.** The same run saw the breakdown sum *exactly* to
+`totalCommitContributions` (385 over 12 repositories) while the restricted count
+was non-zero. If `totalCommitContributions` included private commits, the
+enumerated sum would have fallen short of it; it did not, so
+`totalCommitContributions` most likely counts only what the token can see, with
+the private part carried separately by `restrictedContributionsCount` and by the
+calendar's own total. That reading is consistent but not proven. M1.4 settles it
+on a real day: if `actual(d) > api_commits(d)` on a day with private work, the
+calendar total includes them and the aggregate does not. The answer is recorded
+here when it is known.
+
+**Why it is recorded before the code.** The completeness rule decides whether a
+day's `not_itemised` figure is shown as a number or as `unknown`, and that choice
+is visible in every report. It was worth one question to the owner rather than a
+default.
