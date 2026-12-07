@@ -247,7 +247,9 @@ dependencies = [
  "chrono",
  "clap",
  "contribmap-core",
+ "contribmap-testkit",
  "predicates",
+ "serde_json",
  "tempfile",
 ]
 

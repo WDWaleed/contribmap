@@ -5,9 +5,11 @@
 
 pub mod auth;
 pub mod client;
+pub mod verify;
 
 pub use auth::{redact_token, Gh, ProcessGh, Secret, Token, TokenKind};
 pub use client::{Client, Response, Viewer};
+pub use verify::{run as verify, Report, Verdict};
 
 use chrono::{DateTime, Utc};
 

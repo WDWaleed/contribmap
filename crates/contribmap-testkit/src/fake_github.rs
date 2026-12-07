@@ -130,6 +130,37 @@ impl Reply {
     }
 }
 
+/// How replies are chosen for the requests that arrive.
+#[derive(Debug)]
+enum Plan {
+    /// One reply per request, in order; the last one repeats.
+    Queue(Vec<Reply>),
+    /// The first rule whose key appears in the request body wins, otherwise the
+    /// default. This is what a battery of different queries needs.
+    Routed {
+        /// `(substring, reply)` pairs, checked in order.
+        rules: Vec<(String, Reply)>,
+        /// The answer when no rule matches.
+        default: Reply,
+    },
+}
+
+impl Plan {
+    fn pick(&self, body: &str, served: usize) -> Reply {
+        match self {
+            Plan::Queue(replies) => replies
+                .get(served)
+                .or_else(|| replies.last())
+                .cloned()
+                .unwrap_or(Reply::ServerError { retry_after: None }),
+            Plan::Routed { rules, default } => rules
+                .iter()
+                .find(|(key, _)| body.contains(key.as_str()))
+                .map_or_else(|| default.clone(), |(_, reply)| reply.clone()),
+        }
+    }
+}
+
 /// A running server, stopped when it is dropped.
 #[derive(Debug)]
 pub struct FakeGitHub {
@@ -146,6 +177,29 @@ impl FakeGitHub {
     ///
     /// Fails when the loopback listener cannot be created.
     pub fn start(replies: Vec<Reply>) -> io::Result<Self> {
+        Self::launch(Plan::Queue(replies))
+    }
+
+    /// Starts a server that answers according to the first rule whose key
+    /// appears in the request body, falling back to `default`.
+    ///
+    /// A battery of different queries is far easier to script this way than by
+    /// counting requests.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the loopback listener cannot be created.
+    pub fn routed(rules: Vec<(&str, Reply)>, default: Reply) -> io::Result<Self> {
+        Self::launch(Plan::Routed {
+            rules: rules
+                .into_iter()
+                .map(|(key, reply)| (key.to_string(), reply))
+                .collect(),
+            default,
+        })
+    }
+
+    fn launch(plan: Plan) -> io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
@@ -162,15 +216,14 @@ impl FakeGitHub {
             let mut served = 0;
             while !running.load(Ordering::Relaxed) {
                 match listener.accept() {
-                    Ok((stream, _)) => {
+                    Ok((mut stream, _)) => {
                         counters.fetch_add(1, Ordering::Relaxed);
-                        let reply = replies
-                            .get(served)
-                            .or_else(|| replies.last())
-                            .cloned()
-                            .unwrap_or(Reply::ServerError { retry_after: None });
+                        let Ok(body) = prepare(&mut stream) else {
+                            continue;
+                        };
+                        let reply = plan.pick(&body, served);
                         served += 1;
-                        let _ = serve(stream, &reply, &captured);
+                        let _ = respond(stream, &reply, &captured, body);
                     }
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(2));
@@ -216,12 +269,22 @@ impl Drop for FakeGitHub {
     }
 }
 
-fn serve(mut stream: TcpStream, reply: &Reply, captured: &Mutex<Vec<String>>) -> io::Result<()> {
-    // On Windows an accepted socket inherits the listener's non-blocking mode,
-    // which would make the reads below fail with `WouldBlock` before the client
-    // has said anything.
+/// Puts the socket into blocking mode and reads one request.
+///
+/// On Windows an accepted socket inherits the listener's non-blocking mode,
+/// which would make the reads fail with `WouldBlock` before the client has said
+/// anything.
+fn prepare(stream: &mut TcpStream) -> io::Result<String> {
     stream.set_nonblocking(false)?;
-    let body = read_request(&mut stream)?;
+    read_request(stream)
+}
+
+fn respond(
+    mut stream: TcpStream,
+    reply: &Reply,
+    captured: &Mutex<Vec<String>>,
+    body: String,
+) -> io::Result<()> {
     if let Ok(mut bodies) = captured.lock() {
         bodies.push(body);
     }

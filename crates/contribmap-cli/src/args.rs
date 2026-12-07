@@ -206,7 +206,11 @@ pub enum Command {
     Calendar,
 
     /// Inspect GitHub access and the API surface.
-    Github,
+    Github {
+        /// What to inspect.
+        #[command(subcommand)]
+        command: GithubCommand,
+    },
 
     /// Scan the local clones.
     Scan,
@@ -255,6 +259,27 @@ pub enum Command {
     Serve,
 }
 
+/// The `github` subcommands.
+#[derive(Debug, Subcommand)]
+pub enum GithubCommand {
+    /// Run a fixed battery of read-only probes and print a Markdown report.
+    ///
+    /// Nothing is inferred: every line is what the API answered. The report
+    /// names no repository and prints private activity only as counts.
+    Verify {
+        /// Write the report to this file as well as to stdout.
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+
+        /// Also report this day's calendar count and `occurredAt` values.
+        ///
+        /// Repeatable. Used to settle how `occurredAt` relates to the calendar
+        /// date.
+        #[arg(long = "probe-day", value_name = "YYYY-MM-DD")]
+        probe_days: Vec<NaiveDate>,
+    },
+}
+
 impl Command {
     /// The subcommand's own name, for messages.
     #[must_use]
@@ -262,7 +287,7 @@ impl Command {
         match self {
             Command::Init => "init",
             Command::Calendar => "calendar",
-            Command::Github => "github",
+            Command::Github { .. } => "github",
             Command::Scan => "scan",
             Command::Discover => "discover",
             Command::Repos => "repos",

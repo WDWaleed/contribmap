@@ -6,6 +6,7 @@
 //! have worked.
 
 mod args;
+mod commands;
 
 use std::io::IsTerminal;
 use std::process::ExitCode;
@@ -13,13 +14,20 @@ use std::process::ExitCode;
 use clap::{CommandFactory, Parser};
 use contribmap_core::clock;
 use contribmap_core::config::{self, ConfigError};
+use contribmap_core::github::GithubError;
 
-use crate::args::Cli;
+use crate::args::{Cli, Command};
 
 /// Why a run stopped before doing anything.
 enum Failure {
     /// The configuration could not be read, parsed or accepted.
     Config(ConfigError),
+    /// GitHub could not be reached, or refused the token.
+    Github(GithubError),
+    /// A file the run was asked to write could not be written.
+    Write(String, String),
+    /// The run completed but cannot do its job (D23, exit 4).
+    Degraded(String),
     /// The subcommand exists but has not been implemented yet.
     NotImplemented(&'static str),
 }
@@ -29,7 +37,8 @@ impl Failure {
     fn exit_code(&self) -> u8 {
         match self {
             Failure::Config(_) => 2,
-            Failure::NotImplemented(_) => 1,
+            Failure::Github(_) | Failure::Degraded(_) => 4,
+            Failure::Write(..) | Failure::NotImplemented(_) => 1,
         }
     }
 }
@@ -38,6 +47,9 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Failure::Config(error) => write!(formatter, "{error}"),
+            Failure::Github(error) => write!(formatter, "{error}"),
+            Failure::Write(path, error) => write!(formatter, "cannot write {path}: {error}"),
+            Failure::Degraded(message) => write!(formatter, "{message}"),
             Failure::NotImplemented(name) => write!(formatter, "`{name}` is not implemented yet"),
         }
     }
@@ -74,6 +86,7 @@ fn run(cli: &Cli) -> Result<ExitCode, Failure> {
     }
 
     match &cli.command {
+        Some(Command::Github { command }) => commands::github::run(command, &loaded, today),
         Some(command) => Err(Failure::NotImplemented(command.name())),
         None => {
             // No subcommand is not an error; show what is available.
