@@ -29,14 +29,14 @@ decisions* — never by editing a row silently (§0 rules 8 and 9).
 | D18 | **Server security.** Binds `127.0.0.1` only. Per-run random token (≥128 bits, OS RNG) printed in the start-up URL as a **URL fragment**: `http://127.0.0.1:<port>/#t=<token>`. Fragments are not sent in HTTP requests, so the token never appears in a request line, server log or `Referer`; the SPA reads `location.hash`, keeps the token in memory, and clears the fragment with `history.replaceState`. Every `/api` request needs `Authorization: Bearer <token>` (constant-time compare). Static assets need no token. Reject requests whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` (DNS-rebinding defence); reject non-GET requests whose `Origin` is present and not the server's own. No CORS headers. `Cache-Control: no-store` on API; `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff` on assets. API is read-only except `POST /api/rescan` (local scan; writes only the cache) and `POST /api/refresh` (re-fetches GitHub data; writes only the cache). |
 | D19 | **GUI scope.** A local web app served by `contribmap serve` (browser tab), not a hosted site and not (in the MVP) a Tauri/desktop shell or a TUI. Default view = the plan year only. The server computes all levels, projections and warnings; the SPA renders. Tauri, ratatui TUI, and a commit re-dating helper are in Appendix C. |
 | D20 | **UI embedding and build order.** `web/dist/` is git-ignored except `web/dist/.gitkeep`, so `cargo build` compiles on a fresh clone (the embedded UI is then a placeholder page). Release builds require `npm --prefix web ci && npm --prefix web run build` first. `contribmap-cli` default features = `["gui"]`; `--no-default-features` builds a CLI without the server. |
-| D21 | **GitHub access (core).** GraphQL only, to `https://api.github.com/graphql` (override only in test builds). Token from env `CONTRIBMAP_GITHUB_TOKEN` or `gh auth token` (A7). **Scopes:** the docs say contributions in private and internal repositories are included only with the `read:user` scope, and `restrictedContributionsCount` is non-zero only if the user shares private contribution counts. **Decided (A7): try a read-only fine-grained personal access token first; use a classic token only as a fallback if `github verify` (M1.2) shows the fine-grained one cannot do the job.** The user wants private repositories visible. *Fine-grained setup (the user creates it):* resource owner = the user's account; repository access = all repositories; read-only repository permissions only (Metadata: read, which is always granted, and Contents: read) and no write permissions; an expiry; used for this tool only. *Documented limits (GitHub's PAT documentation):* a fine-grained token has a single resource owner, so repositories owned by an organisation need another token or the classic fallback; it cannot be used on repositories where the user is only an outside or repository collaborator; an organisation's token may need owner approval and reads only public resources until approved. *Unverified:* whether the calendar and per-repository contribution fields (`contributionsCollection`, `commitContributionsByRepository`, the viewer's `repositories`) work with a fine-grained token and return private repositories; M1.2 probes exactly this and ends with a `token sufficient: yes | partial | no` verdict. *Classic fallback:* scopes `read:user` + `repo`. The calendar *total* depends on the profile's private-contribution setting (A11), not on `repo`; `repo` is what lets the tool name and attribute private repositories. A classic `repo` token can *write* to private repositories, so for **either** token type the tool (a) sends only GraphQL **queries** — the client rejects any operation that is not a query before sending (tested); (b) never stores or logs the token; (c) infers the token kind from its prefix (`github_pat_` fine-grained, `ghp_` classic, otherwise unknown) for messages only, and for classic tokens reports the scopes from `X-OAuth-Scopes` when GitHub sends it, raising `token_scope` when `repo` or `read:user` is missing and an info note when scopes are broader than needed; (d) advises a dedicated token with an expiry, authorised for any organisation that enforces SAML SSO (otherwise those repositories are missing). Queries use only the fields in §7. Requests time out (D16), retry with backoff on 5xx and secondary rate limits (max 3), honour `Retry-After`/reset times, and surface `Unauthorized`, `MissingScope` (forbidden), `RateLimited`, `Network`, `SchemaMismatch` and `PartialData` as distinct errors. The M1.2 verification report must establish: the maximum accepted `from`–`to` span, the effect of a future `to`, the `contributionLevel` values, the `maxRepositories` limit and pagination for `commitContributionsByRepository`, the type of `occurredAt`, and which scopes are actually needed. Until then, windows are ≤ 1 year and `maxRepositories` ≤ 25. |
+| D21 | **GitHub access (core).** GraphQL only, to `https://api.github.com/graphql` (override only in test builds). Token from env `CONTRIBMAP_GITHUB_TOKEN` or `gh auth token` (A7). **Scopes:** the docs say contributions in private and internal repositories are included only with the `read:user` scope, and `restrictedContributionsCount` is non-zero only if the user shares private contribution counts. **Decided (A7, confirmed 2026-12-07): a read-only fine-grained personal access token, with no classic fallback — the owner declined it. If `github verify` (M1.2) shows the fine-grained token cannot do the job, the gap is recorded and the tool reports what it cannot see rather than reaching for a token with write access.** The user wants private repositories visible. *Fine-grained setup (the user creates it):* resource owner = the user's account; repository access = all repositories; read-only repository permissions only (Metadata: read, which is always granted, and Contents: read) and no write permissions; an expiry; used for this tool only. *Documented limits (GitHub's PAT documentation):* a fine-grained token has a single resource owner, so repositories owned by an organisation need another token or the classic fallback; it cannot be used on repositories where the user is only an outside or repository collaborator; an organisation's token may need owner approval and reads only public resources until approved. *Unverified:* whether the calendar and per-repository contribution fields (`contributionsCollection`, `commitContributionsByRepository`, the viewer's `repositories`) work with a fine-grained token and return private repositories; M1.2 probes exactly this and ends with a `token sufficient: yes | partial | no` verdict. *Classic fallback (declined by the owner, 2026-12-07 — recorded here so the reasoning survives):* scopes `read:user` + `repo`. The calendar *total* depends on the profile's private-contribution setting (A11), not on `repo`; `repo` is what lets the tool name and attribute private repositories. A classic `repo` token can *write* to private repositories, so for **either** token type the tool (a) sends only GraphQL **queries** — the client rejects any operation that is not a query before sending (tested); (b) never stores or logs the token; (c) infers the token kind from its prefix (`github_pat_` fine-grained, `ghp_` classic, otherwise unknown) for messages only, and for classic tokens reports the scopes from `X-OAuth-Scopes` when GitHub sends it, raising `token_scope` when `repo` or `read:user` is missing and an info note when scopes are broader than needed; (d) advises a dedicated token with an expiry, authorised for any organisation that enforces SAML SSO (otherwise those repositories are missing). Queries use only the fields in §7. Requests time out (D16), retry with backoff on 5xx and secondary rate limits (max 3), honour `Retry-After`/reset times, and surface `Unauthorized`, `MissingScope` (forbidden), `RateLimited`, `Network`, `SchemaMismatch` and `PartialData` as distinct errors. The M1.2 verification report must establish: the maximum accepted `from`–`to` span, the effect of a future `to`, the `contributionLevel` values, the `maxRepositories` limit and pagination for `commitContributionsByRepository`, the type of `occurredAt`, and which scopes are actually needed. Until then, windows are ≤ 1 year and `maxRepositories` ≤ 25. |
 | D22 | **Versioning.** SemVer. One version in `[workspace.package].version`, inherited by all crates. Starts at `0.0.0`; bumped only in the last implementation sub-milestone of a tag-point milestone (commit `chore(release): bump version to X.Y.Z`), so a tag, `Cargo.toml`, `contribmap --version` and the `CHANGELOG.md` heading agree. Development builds between tags report the last released version. Pre-1.0: a minor bump may break config keys, flags or JSON; a patch bump never does. From 1.0.0: SemVer applies to CLI flags/exit codes, config keys, API routes and `schema_version`. Tag table in §5. |
 | D23 | **Exit codes.** `0` success; `1` runtime error; `2` usage/config error; `3` `check` found critical warnings (or warnings with `--strict`); `4` GitHub authentication, scope or network failure when `source` requires the actual layer — and `check` when a decision depends on degraded input — stale actual data, an incomplete local scan or an incomplete API breakdown (D13, D25a). Precedence for `check`: **3** if any critical is *definite* (independent of degraded input), else **4** if any decision is unknown, else **0** (with `--strict`, definite warnings count like criticals). Errors go to stderr, reports to stdout; `--json` output is stdout-only and never mixed with human text. |
 | D24 | **Redaction.** `--redact` (CLI) and `redact = true` (config) apply one `Redactor` at serialisation to every outgoing string class: repository names, paths and URLs (local, remote and API), remote URLs, the GitHub login and repository owners, branch/ref/tag names, author names and e-mail addresses, commit subjects, and error messages (errors are built from redacted components or pass through the redactor) — in terminal output, `--json`, exports, `--verbose` logs and every API route and GUI payload. Replacement = stable short salted hashes (per-install salt), so redacted outputs can still be compared with each other. Verification is by a leak test (M3.6, M4.5, M5.3, M8.3) over a fixture full of distinctive identifiers, run against stdout, stderr and every serialised payload, including URL-encoded and path-separator variants. |
 | D25 | **Concurrency and limits.** Local: `jobs` default = min(CPU cores, 8) repos in parallel; a repo that times out or errors is reported in `scan_errors` and skipped, never fatal. GitHub: windows are fetched sequentially (at most 2 requests in flight), within the verified span and rate limit; remaining quota is shown by `contribmap github verify` and in `--verbose` output. Scan and fetch progress goes to stderr. **(a) Scan completeness:** every scanned repository ends with a `ScanCompleteness` — `Complete`; `Partial { complete_from, reason }` for a shallow clone (`git rev-parse --is-shallow-repository`; `complete_from` = the latest committer date among the shallow-boundary commits, so dates before it are incomplete); or `Failed(reason)` for a timeout, an unreadable repository or a git error (the whole range is incomplete). A discovery walk that could not read a directory records a `walk_error` and makes the local layer partial overall, because an unread directory may hold a clone. A date is *locally complete* only when every included repository is `Complete` for it and there are no walk errors. For any other date every local-derived number (`local`, `unpushed`, `pending`, `unreflected`, `projected`) is a **lower bound** (`incomplete`), the `scan_incomplete` warning is raised, and statuses that rely on the *absence* of local activity (`above_target`, `contrast`, `stray`, future `text_short_projected`) are `unknown`. `Failed` and `Partial` scans are never cached (D17b). |
 | D26 | **Source modes.** `both` (default; requires GitHub — without a usable token or reachable API and no usable cache it fails with exit 4, and it falls back to local-only **only** with `allow_local_fallback` / `--allow-local-fallback`, in which case every output carries an `actual_unavailable` banner and `commits_only` labelling), `github` (no local scan, no clones needed — repo-wise detail comes from the API), `local` (no network at all; commits only, labelled `commits_only`). Every report states the mode and which layers contributed. |
 | D27 | **Privacy statement (to be reproduced in README, `--help` and the GUI "About").** With the GitHub layer enabled the tool sends the user's token and GraphQL queries (account identity, date ranges, repository and contribution fields) to `api.github.com` and nothing else, nowhere else. Retrieved data is processed on this machine and cached locally (D17), including private repository names the token can see; the cache can be cleared with `contribmap cache clear`. The tool collects no analytics and makes no other external requests. With `source = "local"` it makes no network requests at all. The token is never stored or logged by the tool. |
-| D28 | **Discrepancies and cautions to tell the user at M0.2:** (a) D10 grid column offset; (b) unverified GitHub behaviours (future dates, merge commits, ties, calendar time zone, span limit, token scopes) — experiments 1, 2, 4 and 5 have since settled future dates, merge commits, ties and the calendar time zone; see *Recorded experiments*; (c) D13/D14 interpretations; (d) squash-merge limitation (D7); (e) the token plan: read-only fine-grained first (limits: one resource owner, no collaborator repositories, organisation approval), classic `read:user` + `repo` only as a fallback, and the mitigations in D21 if it comes to that; (f) the remote list does not locate clones, so one cached walk of the roots remains (D8); (g) commit-only attribution: issues, pull requests, reviews and private activity appear only as the "not itemised" remainder of a day unless optional M7 is built. |
+| D28 | **Discrepancies and cautions to tell the user at M0.2:** (a) D10 grid column offset; (b) the unverified GitHub behaviours that remain (span limit, token scopes, palette hex codes); the future-date, merge-commit, tie and time-zone results were measured at M1.1 and are facts; (c) D13/D14 interpretations; (d) squash-merge limitation (D7); (e) the token plan: read-only fine-grained only (limits: one resource owner, no collaborator repositories, organisation approval), the classic `read:user` + `repo` fallback declined by the owner (2026-12-07), and the mitigations in D21 that stay in place regardless; (f) the remote list does not locate clones, so one cached walk of the roots remains (D8); (g) commit-only attribution: issues, pull requests, reviews and private activity appear only as the "not itemised" remainder of a day unless optional M7 is built. |
 
 ## Recorded toolchain
 
@@ -145,10 +145,45 @@ the repository. `.gitignore` also excludes the real `contribmap.toml` and
 is committed; it is not, so an `M<n>.CL` commit contains only `CHANGELOG.md`.
 
 
+## Recorded inputs (M1.1)
+
+Answers given on 2026-12-07, before the credential code was written.
+
+| Ask | Answer |
+|---|---|
+| A6 | All five experiments were performed by the owner on their own accounts. They are recorded verbatim under *Recorded experiments* below, which opens with a status table. |
+| A7 | Source: **`CONTRIBMAP_GITHUB_TOKEN`**. Plan: **a read-only fine-grained personal access token, and only that** — the classic `read:user` + `repo` fallback is declined. |
+| A11 | The login is recorded in the git-ignored local config and is not repeated here. **Private contributions are enabled** on the profile. |
+
+**A7 changes D21.** The decision had kept a classic token in reserve. Applied to
+the plan on the same date: D21, the A7 row, D28(e), the §9 token table, the risk
+table and M1.2's 🛑 step now say "fine-grained only", and the classic option is
+kept as reasoning rather than as a plan. **Consequence:** if `github verify`
+(M1.2) cannot reach the calendar or private repositories with a fine-grained
+token, there is no second token to try. The gap is recorded, and every output
+that depends on it is labelled instead of quietly short.
+
+**A11 matters for reading a total.** With private contributions enabled, a day's
+calendar total can exceed the sum of the per-repository commits the token can
+see. That difference is the "not itemised" remainder, not a bug and not a
+missing repository.
+
+
 ## Recorded experiments
 
-Results are recorded verbatim with the observation date as they arrive; M1.1
-applies them to the code.
+Results are recorded verbatim with the observation date as they arrive; M1.1 has
+applied them to the code. Every entry below was performed by the owner on a real
+GitHub account. None is an agent inference, and none was reconstructed after the
+fact.
+
+| Experiment | Question | Outcome | Observed |
+|---|---|---|---|
+| 1 | Does a future-dated commit appear on the graph? | Yes, but only inside a year that already has a contribution tab | 2026-12-06 |
+| 2 | Are merge commits counted? | Yes, once, exactly like any other commit | 2026-12-07 |
+| 3 | Does a squash merge change anything? | Not run — the owner does not squash | — |
+| 4 | How do ties resolve in levels? | Consistently, at 7 and 12 per day and over 30 and 135 days | 2026-12-07 |
+| 5 | Which date does a commit's square follow? | The date in the commit's own UTC offset, never UTC | 2026-12-06 |
+
 
 ### Experiment 5 — calendar date versus commit time zone (2026-12-06)
 
@@ -255,3 +290,52 @@ anything. A deliberate exemption is written on the line itself as
 Until M1.2 the tree contains **zero** outbound clients; the check reports that
 state rather than failing, and begins asserting the single family once `ureq`
 lands.
+
+### 2026-12-07 — Token handling (M1.1)
+
+**Shape.** `contribmap_core::github::auth` owns the whole credential path.
+`resolve(source, env, gh)` reads `CONTRIBMAP_GITHUB_TOKEN` first and falls back to
+`gh auth token` only when `token_source = "gh"`; an exported token therefore wins
+even for a `gh` configuration, so one token can be tried without editing the
+file. The result is a `Token { secret, kind, origin }`.
+
+**`Secret` is deliberately awkward.** No `Display`, no `Clone`, a `Debug` that
+prints `Secret(<redacted>)`, and a `Drop` that zeroises the bytes. Exactly one
+copy exists inside the tool, and the only way to reach it is `expose()`, which
+has two call sites: the `Authorization` header at M1.2 and the tests.
+
+**Zeroisation uses the `zeroize` crate.** `unsafe_code` is forbidden workspace
+wide, so a hand-written wipe is impossible. The dependency is small, widely
+audited, and confined to this one type. Copies the operating system makes — the
+environment block, a child's pipe — are outside the tool's reach and are not
+claimed to be wiped.
+
+**Redaction matches prefixed tokens only** (`github_pat_`, `ghp_`, `gho_`,
+`ghu_`, `ghs_`, `ghr_`). A bare 40-character hexadecimal string is *not*
+redacted, because a git object id looks exactly the same and redacting those
+would corrupt ordinary messages. Redaction is applied to text that comes from
+outside the process: `gh`'s stderr today, server responses at M1.2.
+
+**`gh` is a trait, not a call.** `Gh` has one method; `ProcessGh` spawns a child
+with an argument array (never a shell string), stdin closed, both pipes drained
+on their own threads, and a 10-second limit (`GH_TIMEOUT`) after which the child
+is killed. The trait is what lets the tests run a stub script instead of
+requiring `gh` to be installed, and what makes the timeout testable in
+milliseconds.
+
+**Errors.** `GithubError::NoToken` means no token was found where the
+configuration said to look, and its message carries the instructions for
+creating one. `GithubError::GhFailed` means `gh` was consulted and did not
+deliver — it could not be run, exited non-zero, timed out, or printed nothing —
+and its detail is redacted before it is stored. The rest of the D21 taxonomy
+(`Unauthorized`, `MissingScope`, `RateLimited`, `Network`, `SchemaMismatch`,
+`PartialData`) arrives with the client at M1.2, which is the first milestone that
+can observe it.
+
+**Testing without a real `gh`.** `contribmap_testkit::gh::GhStub` writes a
+payload file and a two-line script that prints it, and reports how to run it:
+`/bin/sh <script>` on Unix, `cmd /C <script>` on Windows. The payload is a file
+rather than text quoted into the script so that no test string has to survive
+shell quoting on two platforms. `contribmap-core` gained `contribmap-testkit` as
+a dev-dependency for this; the edge is one-way and absent from the shipped
+binary.
