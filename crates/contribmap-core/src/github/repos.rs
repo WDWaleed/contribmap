@@ -123,6 +123,43 @@ pub struct RepoList {
     pub complete: bool,
 }
 
+impl RepoList {
+    /// Adds the repositories the breakdown saw but the list did not return.
+    ///
+    /// A repository that contributed is a fact even when the list missed it, so
+    /// it is added with its unknown fields left `None` rather than defaulted.
+    /// `complete` is not changed: it describes the API's own list, and a merge
+    /// cannot make a partial list whole (D8).
+    pub fn merge_contributions(&mut self, breakdown: &CommitBreakdown) {
+        let mut seen: BTreeSet<String> = self
+            .repos
+            .iter()
+            .map(|info| info.repo.name_with_owner.clone())
+            .collect();
+
+        for row in &breakdown.days {
+            if !seen.insert(row.repo.name_with_owner.clone()) {
+                continue;
+            }
+            let owner = row
+                .repo
+                .name_with_owner
+                .split_once('/')
+                .map_or_else(String::new, |(owner, _)| owner.to_string());
+            self.repos.push(RepoInfo {
+                repo: row.repo.clone(),
+                owner,
+                default_branch: None,
+                viewer_permission: None,
+                parent: None,
+            });
+        }
+
+        self.repos
+            .sort_by(|left, right| left.repo.name_with_owner.cmp(&right.repo.name_with_owner));
+    }
+}
+
 /// Commit contributions for one repository on one day.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoDayCommits {
@@ -1243,6 +1280,44 @@ mod tests {
             organizations,
             Some(vec!["alpha".to_string(), "zeta".to_string()])
         );
+    }
+
+    #[test]
+    fn the_list_gains_repositories_the_breakdown_saw() {
+        let server = FakeGitHub::start(vec![
+            Reply::Data(json!({ "viewer": { "repositories": {
+                "totalCount": 1,
+                "pageInfo": { "hasNextPage": false, "endCursor": Value::Null },
+                "nodes": [repo("owner/listed", false, false)]
+            } } })),
+            breakdown_reply(
+                vec![entry(
+                    repo("owner/unlisted", true, false),
+                    vec![contribution("2027-01-03T10:00:00Z", 1)],
+                    false,
+                )],
+                1,
+                1,
+                0,
+            ),
+        ])
+        .expect("server");
+
+        let client = client(&server);
+        let mut list = list(&client).expect("a list");
+        let breakdown =
+            breakdown(&client, date(2027, 1, 1), date(2027, 1, 31)).expect("a breakdown");
+
+        assert_eq!(list.repos.len(), 1);
+        list.merge_contributions(&breakdown);
+
+        assert_eq!(list.repos.len(), 2);
+        assert_eq!(list.repos[0].repo.name_with_owner, "owner/listed");
+        assert_eq!(list.repos[1].repo.name_with_owner, "owner/unlisted");
+        assert!(list.repos[1].repo.is_private);
+        assert_eq!(list.repos[1].owner, "owner");
+        assert_eq!(list.repos[1].viewer_permission, None, "unknown, not READ");
+        assert!(list.complete, "the API's own list was complete");
     }
 
     #[test]
