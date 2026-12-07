@@ -576,3 +576,48 @@ excludes restricted contributions is an inference from one window's arithmetic,
 not a documented fact. M1.6 fetches a real year and compares a day with private
 work against its enumerated commits; if `actual(d) > api_commits(d)` there, the
 reading holds and is recorded here.
+
+### 2026-12-07 — The breakdown's limits and the day of a contribution (M1.4)
+
+**Two caps, one mechanism.** GitHub caps `maxRepositories` at 100 and caps a
+repository's `contributions` connection at one page. The plan's task said
+"pagination as verified at M1.2", but M1.2 only ever asked for
+`contributions(first: 1) { totalCount }` — the paging path was never exercised.
+Rather than invent cursor paging on a *nested* connection (which requires
+re-fetching the whole collection to reach the same repository again), a window
+that hits **either** cap is bisected and fetched again, down to a single day. One
+mechanism covers both, it is bounded, and nothing is dropped: a window that
+cannot be narrowed is kept and marked `Truncated` with the limit named in its
+audit.
+
+**Only leaves are recorded.** A window that was split contributes no
+`BreakdownWindow` of its own; its halves are the record. A parent whose children
+are `Complete` must not be reported as `Truncated`, and a parent's own audit would
+describe a fetch nobody is meant to use.
+
+**The day comes from `occurredAt` in its own offset** (D5). The M1.2 `--probe-day`
+run could not settle this — it ran against the account that has no activity on
+those dates — so the rule rests on experiment 5 and is cross-checked at M3.4.
+`occurredAt` is parsed as `DateTime<FixedOffset>` and `.date_naive()` is taken, so
+`2026-12-27T20:00:00-08:00` is the 27th even though UTC has already reached the
+28th. There is a test for exactly that pair.
+
+**`None` is not zero, everywhere.** `commits_on`, `non_itemised` and `repos_on`
+return `None` unless the covering window is `Complete`. A repository the list
+missed is unknown, never a repository with no commits, and a negative remainder
+(the two layers disagreeing) is `None` rather than a clamped zero.
+
+**`Viewer` gained `organizations`** (§7). `None` means "not readable with this
+token" — unknown evidence for D4, never "belongs to none". `Client::viewer` leaves
+it `None` because the list needs its own pagination; `repos::organizations`
+fetches it, and returns `Ok(None)` rather than an error when GitHub refuses.
+
+**Two small departures from §7's structs**, both additive:
+`BreakdownAudit.has_restricted` (D9's rule needs `hasAnyRestrictedContributions`,
+which the §7 sketch omits) and `CommitBreakdown.notes` (where truncation, guards
+and a negative remainder are recorded instead of being swallowed).
+
+**Merging is a fact, not a repair.** `RepoList::merge_contributions` adds
+repositories the breakdown saw and the list did not, with their unknown fields
+left `None`. It does not touch `complete`: that describes the API's own list, and
+a merge cannot make a partial list whole (D8).
