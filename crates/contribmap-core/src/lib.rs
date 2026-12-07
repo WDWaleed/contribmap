@@ -9,6 +9,7 @@
 //!
 //! Modules are added milestone by milestone.
 
+pub mod calendar;
 pub mod clock;
 pub mod config;
 pub mod github;
