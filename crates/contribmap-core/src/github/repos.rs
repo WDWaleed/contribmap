@@ -928,7 +928,7 @@ mod tests {
     fn repo(name: &str, private: bool, fork: bool) -> Value {
         json!({
             "nameWithOwner": name,
-            "url": format!("https://github.com/{name}"),
+            "url": format!("https://github.com/{name}"), // network-surface: allow test fixture data
             "isPrivate": private,
             "isFork": fork,
             "viewerPermission": "ADMIN",
