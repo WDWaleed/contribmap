@@ -6,6 +6,7 @@
 pub mod auth;
 pub mod calendar;
 pub mod client;
+pub mod repos;
 pub mod verify;
 
 pub use auth::{redact_token, Gh, ProcessGh, Secret, Token, TokenKind};

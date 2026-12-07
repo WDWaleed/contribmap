@@ -198,6 +198,7 @@ fn parse(data: &Value) -> Result<Window, GithubError> {
         viewer: Viewer {
             login: text(viewer, "login")?,
             node_id: text(viewer, "id")?,
+            organizations: None,
         },
         weeks,
         days,

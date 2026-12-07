@@ -334,6 +334,7 @@ pub fn run(
     let viewer = Viewer {
         login: identity.text(&["viewer"], "login")?,
         node_id: identity.text(&["viewer"], "id")?,
+        organizations: None,
     };
 
     let mut battery = Battery {

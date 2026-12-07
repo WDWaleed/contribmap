@@ -42,6 +42,13 @@ pub struct Viewer {
     pub login: String,
     /// The node id, stable across renames.
     pub node_id: String,
+    /// The organisations the viewer belongs to, when they could be read.
+    ///
+    /// `None` means "not readable with this token", which D4 treats as unknown
+    /// evidence rather than as "belongs to none". [`Client::viewer`] does not
+    /// query them; [`crate::github::repos::organizations`] does, because the
+    /// list needs its own pagination.
+    pub organizations: Option<Vec<String>>,
 }
 
 /// A GraphQL response that carried data.
@@ -150,6 +157,7 @@ impl Client {
         Ok(Viewer {
             login: response.text(&["viewer"], "login")?,
             node_id: response.text(&["viewer"], "id")?,
+            organizations: None,
         })
     }
 
