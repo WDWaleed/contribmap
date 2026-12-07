@@ -388,6 +388,7 @@ struct Facts {
     breakdown_ok: bool,
     private_repos: usize,
     repositories_total: Option<u64>,
+    repositories_fetched: u64,
     repositories_private: usize,
     viewer_permission: bool,
     orgs_readable: bool,
@@ -404,8 +405,12 @@ impl Facts {
             Verdict::new(
                 State::Yes,
                 format!(
-                    "the calendar answered for {} probed spans",
-                    self.spans_accepted.len()
+                    "the calendar answered for {}",
+                    count(
+                        self.spans_accepted.len() as u64,
+                        "probed span",
+                        "probed spans"
+                    )
                 ),
             )
         } else {
@@ -419,10 +424,18 @@ impl Facts {
             Verdict::new(
                 State::Yes,
                 format!(
-                    "{} private repositories appear in the breakdown and {} in the \
-                     repository list; the restricted count is {}",
-                    self.private_repos,
-                    self.repositories_private,
+                    "{} in the breakdown and {} in the repository list; the restricted \
+                     count is {}",
+                    count(
+                        self.private_repos as u64,
+                        "private repository appears",
+                        "private repositories appear"
+                    ),
+                    count(
+                        self.repositories_private as u64,
+                        "private repository appears",
+                        "private repositories appear"
+                    ),
                     self.restricted.map_or("absent".to_string(), |count| {
                         if count == 0 {
                             "zero".to_string()
@@ -460,12 +473,21 @@ impl Facts {
             {
                 let mut verdict = Verdict::new(
                     State::Yes,
-                    format!("the breakdown adds up exactly: {enumerated} commits in {enumerated_repos} repositories"),
+                    format!(
+                        "the breakdown adds up exactly: {} in {}",
+                        count(enumerated, "commit", "commits"),
+                        count(enumerated_repos, "repository", "repositories")
+                    ),
                 );
                 if let Some(total) = self.repositories_total {
-                    verdict = verdict.and(format!(
-                        "the repository list returned every one of its {total} entries"
-                    ));
+                    verdict = verdict.and(if self.repositories_fetched == total {
+                        "the repository list fetched every entry it reported".to_string()
+                    } else {
+                        format!(
+                            "the repository list fetched {} of the {} it reported",
+                            self.repositories_fetched, total
+                        )
+                    });
                 }
                 verdict
             }
@@ -819,8 +841,8 @@ impl Battery<'_> {
                         continue;
                     };
                     notes.push(format!(
-                        "maxRepositories {max}: accepted, {} entries",
-                        entries.len()
+                        "maxRepositories {max}: accepted, {}",
+                        count(entries.len() as u64, "entry", "entries")
                     ));
                     if max == 25 {
                         self.read_breakdown(entries);
@@ -883,7 +905,11 @@ impl Battery<'_> {
         self.record(
             "breakdown",
             Outcome::Pass,
-            format!("{repositories} repositories, {commits} commit contributions"),
+            format!(
+                "{}, {}",
+                count(repositories, "repository", "repositories"),
+                count(commits, "commit contribution", "commit contributions")
+            ),
         );
         self.record(
             "`contributions` connection",
@@ -931,13 +957,14 @@ impl Battery<'_> {
                     .filter(|node| node.get("isPrivate").and_then(Value::as_bool) == Some(true))
                     .count();
                 self.facts.repositories_total = total;
+                self.facts.repositories_fetched = nodes.len() as u64;
                 self.facts.repositories_private = private;
                 self.record(
                     "repository list",
                     Outcome::Pass,
                     format!(
-                        "{} entries returned of {}, {private} private",
-                        nodes.len(),
+                        "{} returned of {}, {private} private",
+                        count(nodes.len() as u64, "entry", "entries"),
                         total.map_or_else(
                             || "an unknown total".to_string(),
                             |total| total.to_string()
@@ -976,9 +1003,10 @@ impl Battery<'_> {
                         Outcome::Fail
                     },
                     match total {
-                        Some(total) => {
-                            format!("readable; the viewer belongs to {total} organisations")
-                        }
+                        Some(total) => format!(
+                            "readable; the viewer belongs to {}",
+                            count(total, "organisation", "organisations")
+                        ),
                         None => "not returned".to_string(),
                     },
                 );
@@ -1066,9 +1094,9 @@ impl Battery<'_> {
                         Outcome::Unexpected
                     },
                     format!(
-                        "{} contributions sampled; `occurredAt` is a timestamp: {timestamped}; \
+                        "{} sampled; `occurredAt` is a timestamp: {timestamped}; \
                          `commitCount` is a number: {counted}; `isRestricted` present: {restricted}",
-                        nodes.len()
+                        count(nodes.len() as u64, "contribution", "contributions")
                     ),
                 );
             }
@@ -1206,6 +1234,15 @@ impl Battery<'_> {
         }
 
         found
+    }
+}
+
+/// `1 repository`, `3 repositories`.
+fn count(n: u64, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
     }
 }
 
