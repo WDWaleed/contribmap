@@ -15,4 +15,4 @@ chrono.workspace = true
 
 [dev-dependencies]
 clap.workspace = true
-tempfile = "3"
+tempfile.workspace = true

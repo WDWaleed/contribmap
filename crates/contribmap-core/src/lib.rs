@@ -11,6 +11,7 @@
 
 pub mod clock;
 pub mod config;
+pub mod github;
 
 /// Hooks that exist only in test builds.
 ///

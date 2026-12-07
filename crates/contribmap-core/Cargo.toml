@@ -16,6 +16,11 @@ directories.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+contribmap-testkit.workspace = true
+tempfile.workspace = true
 
 [features]
 default = []
