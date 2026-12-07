@@ -710,3 +710,40 @@ with a zero cache lifetime rather than by waiting.
 
 **The header reads once, not twice.** It used to say `fetched 2 h ago · 2 h ago
 stale`; it now says `stale, fetched 2 h ago`.
+
+### 2026-12-07 — The private-contribution inference, confirmed (M1.7)
+
+The owner named **2026-12-01** as a day with private work, and the tool was run
+against it:
+
+| Figure | Value |
+|---|---|
+| Calendar count for the day | **31** |
+| Repositories in the breakdown | one, public |
+| Commits enumerated there | **29** |
+| Breakdown state | `complete` |
+| `not itemised` | **2** |
+
+**This settles the question left open at M1.2 and reopened at M1.4.** A window
+whose numbers agree is `Complete` — the aggregate equals the enumerated 29 — and
+yet the calendar counts 31. The two private commits are therefore in the calendar
+total and in *neither* the aggregate nor the breakdown. That is exactly the
+reading the arithmetic suggested, now measured rather than inferred:
+
+- `totalContributions` counts private contributions (the profile shares them, A11);
+- `totalCommitContributions` does not, which is why the enumerated sum matched it
+  exactly while `restrictedContributionsCount` was non-zero;
+- the breakdown does not itemise private repositories, so the M1.2 observation
+  (12 repositories, none private) was a property of the token, not of that window;
+- `Complete` remains the right state for such a window, and `non_itemised` is
+  where the private part shows up — 2 here, not 0, and not an error.
+
+**The year was confirmed in the same run.** 679 contributions for 2026 matches the
+profile's own total, 84 active days, and the twelve month rows sum to both. The
+busiest day (2026-11-21, 57, `FOURTH_QUARTILE`) was the owner's own reading of
+their graph.
+
+**Nothing about the completeness rule changes.** The correction made earlier
+today — equal totals mean `Complete`, even with restricted contributions — is
+what produced this day's `not itemised: 2` instead of an `unknown`. Had the rule
+stayed as first written, the owner would have lost that figure.
