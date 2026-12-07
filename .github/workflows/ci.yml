@@ -64,6 +64,11 @@ jobs:
         if: runner.os != 'Linux'
         run: cargo test --workspace
 
+      # The fake GitHub server is reachable only through the test-only endpoint
+      # override, so the commands that talk to it need the feature (§0 rule 11).
+      - name: Test (test-support)
+        run: cargo test -p contribmap-cli --features test-support
+
   network-surface:
     name: network surface
     runs-on: ubuntu-latest

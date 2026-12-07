@@ -287,9 +287,8 @@ job and runnable by hand. It checks the crate tree, the default feature set
 anything. A deliberate exemption is written on the line itself as
 `// network-surface: allow <reason>`, which keeps it visible in review.
 
-Until M1.2 the tree contains **zero** outbound clients; the check reports that
-state rather than failing, and begins asserting the single family once `ureq`
-lands.
+From M1.2 the tree contains exactly **one** outbound client family, `ureq`, and
+the check asserts that count rather than reporting zero.
 
 ### 2026-12-07 — Token handling (M1.1)
 
@@ -339,3 +338,73 @@ rather than text quoted into the script so that no test string has to survive
 shell quoting on two platforms. `contribmap-core` gained `contribmap-testkit` as
 a dev-dependency for this; the edge is one-way and absent from the shipped
 binary.
+
+### 2026-12-07 — The GraphQL client and `github verify` (M1.2)
+
+**Transport.** `ureq` 3.6 with rustls and aws-lc-rs — the single outbound client
+family the network-surface check now asserts. One agent per client, global
+timeout from `[github] request_timeout_secs` (20 s by default, D16).
+
+**Statuses are read, not thrown.** The agent is built with
+`http_status_as_error(false)`, because the body of a 403 is how GitHub says
+*why* it refused, and `Error::StatusCode` would discard it.
+
+**Query-only, enforced before the network.** `ensure_query` looks at the first
+word of a document after any `#` comments; anything that is not `query` is
+refused with `GithubError::NotAQuery`. The test sends a mutation, a
+subscription and a bare `{ ... }` shorthand to a counting fake server and
+asserts that zero requests arrived. Shorthand is refused too: an explicit
+`query` is the only form that cannot be confused with anything else.
+
+**Error mapping** (D21, one variant per thing the user must do):
+
+| What happened | Variant |
+|---|---|
+| 401 | `Unauthorized` |
+| 403 with `Retry-After` or `x-ratelimit-remaining: 0` | `RateLimited` (retried) |
+| 403 otherwise | `MissingScope` |
+| 429 | `RateLimited` (retried) |
+| 5xx | retried, then `Network` |
+| GraphQL error of type `RATE_LIMITED` / `FORBIDDEN` | `RateLimited` / `MissingScope` |
+| GraphQL errors *with* data | `PartialData` |
+| GraphQL errors *without* data | `GraphQl` |
+| a field the query asked for is absent or mistyped | `SchemaMismatch` |
+
+`GraphQl` is the one variant beyond D21's six. The plan's `PartialData`
+describes the case where data arrived *and* errors did; folding a total failure
+into it would lose the distinction between "some of this is missing" and "none
+of this was answered".
+
+**Retries.** Three attempts in total, 200 ms doubling, `Retry-After` honoured
+when GitHub sends one and capped at 30 s — a limit that resets in an hour is a
+report, not a wait. `401` and `403` are never retried: they are answers.
+
+**The fake server.** `contribmap_testkit::fake_github` is a hand-written
+`std::net::TcpListener` loop: one request per connection, `Connection: close`,
+`Content-Length`, and a queue or a substring-routed set of replies. It counts
+requests and keeps the request bodies, which is how the mutation test proves
+nothing left the process. It is not built on axum because a test server that can
+be read in one sitting is worth more than one configured through middleware.
+
+**`verify` measures, it does not conclude.** The identity query is mandatory and
+its error stops the run; every other probe records its own failure and the
+battery continues, so one refused field does not cost the whole report. The
+report names no repository — the fixture in the tests contains
+`octocat/secret-thing` and the test asserts it never appears — and private
+activity is printed only as counts, because the question is what the token can
+see, not what it saw. `github verify` exits 4 when the calendar itself is
+unreadable, since nothing else in the tool can work without it.
+
+**The endpoint override stays test-only.** `Client::at` is crate-private; the
+public path is `Client::new`, which reads `CONTRIBMAP_TEST_GRAPHQL_URL` only
+when the crate is built with `test-support`. CI runs
+`cargo test -p contribmap-cli --features test-support` so the fake-server path is
+exercised on all three operating systems.
+
+**Still unverified.** The span limit, the token scopes actually needed, the
+palette hex codes and `gh-pages` eligibility were measured only against the fake
+server, which proves the code path and says nothing about GitHub. They stay
+labelled *unverified* until the owner runs `contribmap github verify` and the
+report is pasted into `docs/github_verification.md`. That run is the remaining
+🛑 of M1.2 and the content of the `docs: record GitHub API verification results`
+commit.
