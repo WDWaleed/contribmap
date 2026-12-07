@@ -621,3 +621,68 @@ and a negative remainder are recorded instead of being swallowed).
 repositories the breakdown saw and the list did not, with their unknown fields
 left `None`. It does not touch `complete`: that describes the API's own list, and
 a merge cannot make a partial list whole (D8).
+
+### 2026-12-07 — The API cache (M1.5)
+
+**Layout.** `<cache>/api/salt` holds 32 random bytes; `<cache>/api/<namespace>/`
+holds one JSON file per request, named by a digest of the query document, its
+variables, the query-set version, the token kind and the scopes. The namespace is
+the first 16 hex characters of `SHA-256(salt ‖ token)`.
+
+**The salt is what makes the namespace safe.** Without it, a truncated hash of a
+token is a guessable fingerprint — a token has a known prefix and a small
+alphabet. With 32 random bytes mixed in, the namespace says nothing about the
+token to anyone who has only the directory, and the token itself is never written
+anywhere. A test walks every file in the cache and fails if the token, or any
+`github_pat_`-shaped string, appears.
+
+**A rejection is never served from the cache.** Only `Network` and `RateLimited`
+fall back to the last response, marked stale. A `401` or a refused permission is
+an answer about the credential, and serving yesterday's data from a token that has
+just been rejected would hide the one thing the user needs to know.
+
+**An entry is checked before it is trusted.** Schema, query-set version, token
+kind and scopes must all match; a file that does not parse is deleted rather than
+repaired, and the next run fetches. Bumping `QUERY_SET` in a module is how a
+changed document invalidates its own entries.
+
+**Windows permissions are documented, not measured.** On Unix the files are
+`0600` and `cache::user_only` verifies it. On Windows the file inherits the
+profile directory's ACL, which is already user-only; `user_only` returns `true`
+on that basis and `docs/threat_model.md` (M8.3) must say so rather than imply a
+check that does not happen.
+
+**`CONTRIBMAP_CACHE_DIR` overrides the cache root.** D16 does not list it. It is
+there because the tests must not touch the real cache, and because a user with an
+unusual filesystem or a roaming profile may want to place it deliberately. It is
+not a secret and cannot weaken the credential isolation above.
+
+### 2026-12-07 — The `calendar` command (M1.6)
+
+**The identity query is always live.** The login and the scopes are what the cache
+keys on, so the tool cannot look anything up before it knows who it is talking to.
+The consequence is one request per run even with a warm cache — the calendar and
+the breakdown are the expensive parts, and they are cached. A test asserts exactly
+that: two runs against the fake server cost three requests, not four.
+
+**A stale answer is a warning, not a failure.** The header says `fetched 3 min
+ago`; a stale run adds `stale` to the header, prints a `warning:` line on stderr,
+and still exits 0, because the data is real and labelled. Authentication, scope
+and network failures exit 4 with the next step in the message.
+
+**The JSON export is the contract, not a debug dump.** `schema_version: 1`,
+`provenance: "github"`, and every figure the terminal shows — including
+`age_seconds` and `stale` — so a script can tell fresh from stale without parsing
+prose. `--redact` replaces the login and every repository name with the first
+eight hex characters of their SHA-256, which stays stable across runs.
+
+**`--day` fetches a one-day breakdown.** That window cannot be narrowed, so a day
+with more than 100 contributing repositories would be `Truncated`; it is reported
+as such rather than guessed at. `not itemised` prints `unknown` with the reason
+whenever the window is not `Complete`.
+
+**Two corrections to the plan.** M1.6's acceptance line named
+`cargo test -p contribmap-cli calendar`, which compiles to nothing without the
+`test-support` feature — §6.3 calls a zero-test run a failed acceptance, so the
+line now names the feature. And comfy-table 8 renamed `load_preset` to
+`load_style`; the command uses the new name.
