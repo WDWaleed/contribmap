@@ -110,6 +110,12 @@ pub struct Cached {
     pub fetched_at: DateTime<Utc>,
     /// How fresh it is.
     pub freshness: Freshness,
+    /// The scopes GitHub reported with this response, if any.
+    ///
+    /// Kept in the entry so an offline run can still key its lookups the way the
+    /// online one did: the scopes arrive in a header, and a header is gone once
+    /// the response has been written to disk.
+    pub scopes: Vec<String>,
 }
 
 /// How a cached fetch should behave.
@@ -218,6 +224,7 @@ impl ApiCache {
             data: entry.data,
             fetched_at: entry.fetched_at,
             freshness: Freshness::Cached(age),
+            scopes: entry.observed,
         })
     }
 
@@ -229,6 +236,7 @@ impl ApiCache {
             data: entry.data,
             fetched_at: entry.fetched_at,
             freshness: Freshness::Stale(age_of(entry.fetched_at, Utc::now())),
+            scopes: entry.observed,
         })
     }
 
@@ -238,12 +246,23 @@ impl ApiCache {
     ///
     /// An I/O failure; the caller may ignore it.
     pub fn store(&self, key: &Key, data: &Value, fetched_at: DateTime<Utc>) -> io::Result<()> {
+        self.store_with(key, data, fetched_at, &[])
+    }
+
+    fn store_with(
+        &self,
+        key: &Key,
+        data: &Value,
+        fetched_at: DateTime<Utc>,
+        observed: &[String],
+    ) -> io::Result<()> {
         let entry = Entry {
             schema: SCHEMA,
             name: key.name.clone(),
             query_set: key.query_set,
             kind: kind_label(key.kind).to_string(),
             scopes: key.scopes.clone().unwrap_or_default(),
+            observed: observed.to_vec(),
             fetched_at,
             data: data.clone(),
         };
@@ -374,6 +393,9 @@ struct Entry {
     query_set: u32,
     kind: String,
     scopes: Vec<String>,
+    /// The scopes GitHub sent with this response.
+    #[serde(default)]
+    observed: Vec<String>,
     fetched_at: DateTime<Utc>,
     data: Value,
 }
@@ -408,13 +430,18 @@ pub fn cached_query(
 
     match client.graphql(key.document, key.variables.clone()) {
         Ok(response) => {
+            let observed = response
+                .scopes
+                .as_deref()
+                .map_or_else(Vec::new, split_scopes);
             if let Some(cache) = cache {
-                let _ = cache.store(key, &response.data, now);
+                let _ = cache.store_with(key, &response.data, now, &observed);
             }
             Ok(Cached {
                 data: response.data,
                 fetched_at: now,
                 freshness: Freshness::Fresh,
+                scopes: observed,
             })
         }
         Err(error @ (GithubError::Network(_) | GithubError::RateLimited { .. })) => {
@@ -430,6 +457,16 @@ pub fn cached_query(
         }
         Err(error) => Err(error),
     }
+}
+
+/// Splits an `X-OAuth-Scopes` header into its scopes.
+#[must_use]
+pub fn split_scopes(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|scope| !scope.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 fn kind_label(kind: TokenKind) -> &'static str {

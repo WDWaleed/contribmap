@@ -13,10 +13,10 @@ use comfy_table::{presets::UTF8_FULL, Table};
 use contribmap_core::calendar::ActualCalendar;
 use contribmap_core::config;
 use contribmap_core::github::auth::{self, Token};
-use contribmap_core::github::cache::{ApiCache, CacheOptions, Freshness};
+use contribmap_core::github::cache::{cached_query, ApiCache, CacheOptions, Freshness, Key};
 use contribmap_core::github::client::VIEWER_QUERY;
 use contribmap_core::github::repos::{self, BreakdownCompleteness};
-use contribmap_core::github::{calendar, Client, Viewer};
+use contribmap_core::github::{calendar, Client, GithubError, Viewer};
 use owo_colors::OwoColorize;
 use serde_json::json;
 
@@ -25,6 +25,9 @@ use crate::Failure;
 
 /// The JSON schema version of the calendar export.
 const SCHEMA_VERSION: u32 = 1;
+
+/// The query-set version of the identity and calendar documents.
+const QUERY_SET: u32 = 1;
 
 /// Runs `contribmap calendar`.
 pub fn run(
@@ -36,38 +39,56 @@ pub fn run(
     let settings = &loaded.config.github;
     let now = Utc::now();
 
-    let Token { secret, .. } =
+    let Token { secret, kind, .. } =
         auth::resolve_from_process(settings.token_source).map_err(Failure::Github)?;
     let cache = open_cache(&secret, global);
     let client = Client::new(secret, Duration::from_secs(settings.request_timeout_secs));
 
-    // The identity query is how the tool learns the login and the scopes it will
-    // key the cache with, so it always goes to the network first.
-    let identity = client
-        .graphql(VIEWER_QUERY, json!({}))
-        .map_err(Failure::Github)?;
-    let viewer = Viewer {
-        login: identity
-            .text(&["viewer"], "login")
-            .map_err(Failure::Github)?,
-        node_id: identity.text(&["viewer"], "id").map_err(Failure::Github)?,
-        organizations: None,
-    };
-    let scopes: Vec<String> = identity
-        .scopes
-        .as_deref()
-        .map(|text| {
-            text.split(',')
-                .map(str::trim)
-                .filter(|scope| !scope.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-
     let year = loaded.config.resolved_year(today);
     let ttl = ttl_for(year, now, settings);
     let cache = cache.as_ref();
+
+    // The identity query goes through the cache like everything else, so an
+    // offline run can still say who it is showing data for. The scopes come from
+    // the entry, which is where the header was recorded when it was fetched.
+    let identity = cached_query(
+        &client,
+        cache,
+        &Key {
+            name: "identity".to_string(),
+            document: VIEWER_QUERY,
+            variables: json!({}),
+            query_set: QUERY_SET,
+            kind,
+            scopes: None,
+        },
+        ttl,
+        now,
+        global.refresh,
+    )
+    .map_err(Failure::Github)?;
+
+    let login = identity
+        .data
+        .get("viewer")
+        .and_then(|viewer| viewer.get("login"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .ok_or(Failure::Github(GithubError::SchemaMismatch {
+            field: "login",
+        }))?;
+    let viewer = Viewer {
+        login,
+        node_id: identity
+            .data
+            .get("viewer")
+            .and_then(|viewer| viewer.get("id"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        organizations: None,
+    };
+    let scopes = identity.scopes.clone();
 
     let options = CacheOptions {
         cache,
@@ -243,15 +264,12 @@ fn print_text(
     } else {
         viewer.login.clone()
     };
-    let stale = if freshness.is_stale() {
-        format!(" · {} stale", freshness.describe())
+    let age = freshness.describe();
+    let header = if freshness.is_stale() {
+        format!("GitHub · {login} · {year} · stale, fetched {age} · source: github")
     } else {
-        String::new()
+        format!("GitHub · {login} · {year} · fetched {age} · source: github")
     };
-    let header = format!(
-        "GitHub · {login} · {year} · fetched {}{stale} · source: github",
-        freshness.describe()
-    );
     println!(
         "{}",
         if colour {
