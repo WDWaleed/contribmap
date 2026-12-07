@@ -686,3 +686,27 @@ whenever the window is not `Complete`.
 `test-support` feature — §6.3 calls a zero-test run a failed acceptance, so the
 line now names the feature. And comfy-table 8 renamed `load_preset` to
 `load_style`; the command uses the new name.
+
+### 2026-12-07 — An offline run must be able to say whose data it is (M1.7)
+
+**The manual test found a hole before it found a confirmation.** With the network
+off after a successful fetch, the command could not show the stale marker the
+plan's M1.7 checklist asks for: the identity query went straight to the network,
+so the run died at exit 4 before the cached calendar was ever considered.
+
+**Fixed by keying the identity query through the cache too.** It is stored like
+any other response, with the stale fallback. The catch was the scopes: they arrive
+in an `X-OAuth-Scopes` header, and a header is gone once the response is written
+to disk — but they are part of the calendar's cache key. So every entry now
+records the scopes observed when it was fetched (`Entry.observed`, exposed as
+`Cached.scopes`), and a cached identity query answers with the scopes that were
+true when it was made.
+
+**The consequence is better than the checklist asked for.** A warm run now makes
+**zero** requests, and an offline run prints the whole year with `stale` in the
+header, a `warning:` line on stderr, and exit 0. Both are tested in
+`crates/contribmap-cli/tests/calendar.rs`; the offline test reaches the stale path
+with a zero cache lifetime rather than by waiting.
+
+**The header reads once, not twice.** It used to say `fetched 2 h ago · 2 h ago
+stale`; it now says `stale, fetched 2 h ago`.
