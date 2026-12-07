@@ -6,4 +6,5 @@
 //! This crate is never a dependency of the shipped binary.
 
 pub mod experiment;
+pub mod fake_github;
 pub mod gh;
