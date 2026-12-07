@@ -38,7 +38,7 @@ the calendar itself cannot be read, so a scripted run notices.
 | Weeks returned for the plan year | not probed; the windows were relative to the run date, not 2027 |
 | `contributionLevel` values observed | `FIRST_QUARTILE`, `SECOND_QUARTILE`, `FOURTH_QUARTILE`, `NONE` — `THIRD_QUARTILE` did not occur in these windows, so its spelling is unconfirmed rather than absent |
 | `color` values observed | not captured by this run; the palette is measured at M1.3 |
-| Future `to` date accepted | yes — a `to` 30 days ahead was accepted, and **30 future days came back**, each with a count of 0 |
+| Future `to` date accepted | yes — a `to` 30 days ahead was accepted, and **30 future days came back**, each with a count of 0. The window crossed into 2027 and those days came back too, so an all-zero future year is the expected answer rather than a missing one |
 | Maximum `from`–`to` span accepted | **366 days**. 365 and 366 were accepted; 400 and 2 years were rejected with *"The total time spanned by 'from' and 'to' must not exceed 1 year"* |
 
 ## Attribution completeness
