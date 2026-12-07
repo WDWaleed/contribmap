@@ -535,3 +535,44 @@ here when it is known.
 day's `not_itemised` figure is shown as a number or as `unknown`, and that choice
 is visible in every report. It was worth one question to the owner rather than a
 default.
+
+### 2026-12-07 — Correcting the completeness rule (M1.4, before the code)
+
+**The earlier record on this date was wrong**, and the arithmetic says so. It
+said a window with restricted contributions is never `Complete`. But the
+verification run found `totalCommitContributions` equal to the enumerated sum
+*exactly* (385 = 385) while `restrictedContributionsCount` was non-zero and no
+private repository was itemised. If the aggregate had included the private
+commits, the enumerated sum would have fallen short of it. It did not, so the
+aggregate **excludes** restricted contributions rather than under-counting them.
+
+**The rule that follows** is D9's fixed order, unchanged:
+
+1. `Unknown` — the aggregates were not retrieved;
+2. `Truncated` — any limit was hit, even if the totals happen to match;
+3. `Complete` — enumerated commits and repositories equal the aggregates;
+4. `VisibilityLimited` — they differ and restricted contributions exist;
+5. `Mismatch` — they differ, unexplained.
+
+A window whose numbers match is therefore `Complete` **even though the owner
+commits privately**, because the aggregate it is being compared against does not
+count private work either.
+
+**Why this matters more than it sounds.** Calling such a window
+`VisibilityLimited` would make `non_itemised` unknown for every window of a year
+in which the owner does any private work — which is the whole year. The owner
+would lose the one figure that explains the gap between the calendar total and
+the enumerated commits. `Complete` keeps it, and the private activity becomes
+what the remainder is made of.
+
+**What the owner's answer changes** is the interpretation, not the state: a
+positive `non_itemised` on a private-active day is expected, not a defect, and it
+is never clamped. `VisibilityLimited` keeps its D9 meaning — the numbers differ
+*and* restricted contributions exist — which is what a token that cannot see the
+repositories in its own aggregate would produce.
+
+**Still to be confirmed on real data (M1.6).** That `totalCommitContributions`
+excludes restricted contributions is an inference from one window's arithmetic,
+not a documented fact. M1.6 fetches a real year and compares a day with private
+work against its enumerated commits; if `actual(d) > api_commits(d)` there, the
+reading holds and is recorded here.
