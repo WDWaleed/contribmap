@@ -747,3 +747,35 @@ their graph.
 today — equal totals mean `Complete`, even with restricted contributions — is
 what produced this day's `not itemised: 2` instead of an `unknown`. Had the rule
 stayed as first written, the owner would have lost that figure.
+
+### 2026-12-10 — The local layer's first three milestones (M2.1–M2.3)
+
+**`RepoId.key` is optional.** §7 lists a `RepoKey` on `RepoId`, but a clone can
+have no GitHub identity at all — no remote, another host, a deleted repository —
+and those clones still have to be scanned and reported. `key: Option<RepoKey>`
+keeps that distinction instead of inventing an empty key.
+
+**`%S` abbreviates.** `git log --source` prints `main`, not `refs/heads/main`, and
+`origin/main`, not `refs/remotes/origin/main`. The parser records what git said
+and the classifier resolves it (M2.4), which has the ref list anyway. A commit
+reachable from both a local branch and a remote-tracking ref is reported as the
+local one — which is another reason classification must use reachability rather
+than the label.
+
+**One file per fixture commit.** `TestRepo` writes `activity-<n>.log` instead of
+appending to one file: two branches that both modify the same file cannot be
+merged, and a fixture that cannot merge cannot test a merge.
+
+**`gh` and `git` share one spawn.** `process::run` owns the pipes, the deadline
+and the kill; `ProcessGh` and `GitRunner` differ only in what they configure and
+how they read a non-zero exit. The `gh` tests were the regression check for the
+refactor and all fifteen still pass.
+
+**The discovery cache records a remote even when it is not GitHub's.** A clone
+pointing at GitLab has no key, and a cache that stored `None` could never notice
+that its remote changed. The raw `(name, url)` is stored and compared; the key is
+derived on read.
+
+**M2.3 is one commit, not two.** The plan asked for discovery and matching as
+separate commits, but they live in one module and share its types; splitting them
+produced an empty commit, which is worse than an honest combined one.
