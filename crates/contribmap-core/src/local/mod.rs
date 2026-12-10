@@ -2,5 +2,6 @@
 //!
 //! Modules are added milestone by milestone.
 
+pub mod discover;
 pub mod git;
 pub mod identity;

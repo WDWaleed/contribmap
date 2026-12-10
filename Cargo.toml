@@ -24,7 +24,9 @@ contribmap-core = { path = "crates/contribmap-core" }
 contribmap-server = { path = "crates/contribmap-server" }
 contribmap-testkit = { path = "crates/contribmap-testkit" }
 directories = "5"
+ignore = "0.4"
 getrandom = "0.3"
+globset = "0.4"
 owo-colors = "4"
 predicates = "3"
 proptest = "1"
