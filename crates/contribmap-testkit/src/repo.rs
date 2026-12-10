@@ -269,7 +269,9 @@ impl TestRepo {
         let target = into.to_string_lossy().to_string();
         let mut args: Vec<&str> = vec!["clone"];
         if shallow {
-            args.extend(["--depth", "1"]);
+            // A local clone hardlinks and ignores `--depth` unless `--no-local`
+            // is given, so the shallow clone would quietly be a full one.
+            args.extend(["--depth", "1", "--no-local"]);
         }
         args.push(&source);
         args.push(&target);

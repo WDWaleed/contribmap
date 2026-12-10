@@ -7,3 +7,4 @@ pub mod discover;
 pub mod git;
 pub mod identity;
 pub mod relationship;
+pub mod scan;
