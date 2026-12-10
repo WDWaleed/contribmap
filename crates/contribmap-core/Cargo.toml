@@ -24,6 +24,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 contribmap-testkit.workspace = true
+proptest.workspace = true
 tempfile.workspace = true
 
 [features]

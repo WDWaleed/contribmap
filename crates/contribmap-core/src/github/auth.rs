@@ -12,9 +12,8 @@
 
 use std::ffi::OsString;
 use std::fmt;
-use std::io::Read;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use zeroize::Zeroize;
 
@@ -193,70 +192,26 @@ impl ProcessGh {
 
 impl Gh for ProcessGh {
     fn token(&self) -> Result<String, GithubError> {
-        let mut child = Command::new(&self.program)
-            .args(&self.args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| {
-                GithubError::GhFailed(format!(
-                    "could not be run ({}): {error}",
-                    self.program.to_string_lossy()
-                ))
-            })?;
+        let mut command = Command::new(&self.program);
+        command.args(&self.args);
 
-        // Both pipes are drained on their own threads: a child that fills one
-        // would otherwise block before exiting, and the wait below would never
-        // see it finish.
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
-        let out_reader = std::thread::spawn(move || read_all(stdout));
-        let err_reader = std::thread::spawn(move || read_all(stderr));
+        let output = crate::process::run(&mut command, self.timeout).map_err(|error| {
+            GithubError::GhFailed(format!(
+                "could not be run ({}): {error}",
+                self.program.to_string_lossy()
+            ))
+        })?;
 
-        let deadline = Instant::now() + self.timeout;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => {
-                    if Instant::now() >= deadline {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        // The readers are left to finish on their own: a killed
-                        // shell may leave a grandchild holding the pipe, and
-                        // waiting for it would reintroduce the hang the timeout
-                        // exists to prevent.
-                        return Err(GithubError::GhFailed(format!(
-                            "did not answer within {} s",
-                            self.timeout.as_secs_f64()
-                        )));
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(error) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(GithubError::GhFailed(format!(
-                        "could not be waited for: {error}"
-                    )));
-                }
-            }
-        };
-
-        let out = out_reader.join().unwrap_or_default();
-        let err = err_reader.join().unwrap_or_default();
-
-        if !status.success() {
-            let stderr = String::from_utf8_lossy(&err);
-            let message = redact_token(stderr.trim());
+        if !output.status.success() {
+            let message = redact_token(&output.stderr_lossy());
             return Err(GithubError::GhFailed(if message.is_empty() {
-                format!("exited with {status}")
+                format!("exited with {}", output.status)
             } else {
-                format!("exited with {status}: {message}")
+                format!("exited with {}: {message}", output.status)
             }));
         }
 
-        Ok(String::from_utf8_lossy(&out).into_owned())
+        Ok(output.stdout_lossy())
     }
 }
 
@@ -336,15 +291,6 @@ pub fn redact_token(text: &str) -> String {
     }
 
     out
-}
-
-/// Reads a pipe to the end, replacing anything that is not UTF-8.
-fn read_all(mut stream: Option<impl Read>) -> Vec<u8> {
-    let mut buffer = Vec::new();
-    if let Some(stream) = stream.as_mut() {
-        let _ = stream.read_to_end(&mut buffer);
-    }
-    buffer
 }
 
 #[cfg(test)]
