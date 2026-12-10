@@ -1,0 +1,5 @@
+//! The local layer: what the user's clones contain (§7, D25).
+//!
+//! Modules are added milestone by milestone.
+
+pub mod identity;

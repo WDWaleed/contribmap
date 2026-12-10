@@ -48,51 +48,7 @@ pub struct RepoRef {
     pub is_fork: bool,
 }
 
-/// The viewer's permission on a repository.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RepositoryPermission {
-    /// Admin.
-    Admin,
-    /// Maintain.
-    Maintain,
-    /// Write.
-    Write,
-    /// Triage.
-    Triage,
-    /// Read.
-    Read,
-}
-
-impl RepositoryPermission {
-    /// Parses the value GitHub returns.
-    #[must_use]
-    pub fn from_api(text: &str) -> Option<Self> {
-        match text {
-            "ADMIN" => Some(RepositoryPermission::Admin),
-            "MAINTAIN" => Some(RepositoryPermission::Maintain),
-            "WRITE" => Some(RepositoryPermission::Write),
-            "TRIAGE" => Some(RepositoryPermission::Triage),
-            "READ" => Some(RepositoryPermission::Read),
-            _ => None,
-        }
-    }
-
-    /// The spelling GitHub uses.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RepositoryPermission::Admin => "ADMIN",
-            RepositoryPermission::Maintain => "MAINTAIN",
-            RepositoryPermission::Write => "WRITE",
-            RepositoryPermission::Triage => "TRIAGE",
-            RepositoryPermission::Read => "READ",
-        }
-    }
-}
-
-/// A repository's identity, for a parent reference.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct RepoKey(pub String);
+pub use crate::model::{RepoKey, RepositoryPermission};
 
 /// One repository the tool knows about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -771,7 +727,7 @@ fn parse_repo_info(node: &Value) -> Result<RepoInfo, GithubError> {
             .get("parent")
             .and_then(|parent| parent.get("nameWithOwner"))
             .and_then(Value::as_str)
-            .map(|name| RepoKey(name.to_string())),
+            .and_then(RepoKey::parse),
     })
 }
 

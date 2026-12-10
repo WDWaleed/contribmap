@@ -13,6 +13,8 @@ pub mod calendar;
 pub mod clock;
 pub mod config;
 pub mod github;
+pub mod local;
+pub mod model;
 
 /// Hooks that exist only in test builds.
 ///
